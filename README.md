@@ -34,7 +34,7 @@ Motion-controlled sports games usually require **$300+ VR headsets, dedicated co
 
 ### Option 1: Zero-Install Local Server (Recommended for Webcam Permissions)
 ```bash
-git clone https://github.com/<your-username>/real-sports-arcade.git
+git clone https://github.com/udaydomadiya08/real-sports-arcade.git
 cd real-sports-arcade
 npx serve .
 ```
