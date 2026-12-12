@@ -31,9 +31,10 @@
     backdrop-filter: blur(8px); padding: 20px; overflow-y: auto;
   }
   .screen.active { display: flex; }
+  #screen-hub { justify-content: flex-start; padding-top: 28px; padding-bottom: 40px; }
 
   /* Hub Header */
-  .hub-wrap { width: 100%; max-width: 1060px; display: flex; flex-direction: column; gap: 18px; }
+  .hub-wrap { width: 100%; max-width: 1060px; margin: auto 0; display: flex; flex-direction: column; gap: 18px; }
   .hub-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
   .brand-title { font-size: clamp(26px, 4vw, 42px); font-weight: 900; letter-spacing: 2px; line-height: 1; background: linear-gradient(90deg, #fff 0%, var(--accent) 55%, var(--gold) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
   .brand-sub { font-size: 12px; letter-spacing: 2.5px; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
