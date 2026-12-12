@@ -21,7 +21,7 @@ Motion-controlled sports games usually require **$300+ VR headsets, dedicated co
 
 **REAL SPORTS ARCADE** turns any standard laptop webcam into a full **first-person 3D motion gaming console** running 100% locally in your browser via **Three.js + MediaPipe Pose & Hand Landmarker + Web Audio API**:
 
-| Feature | Traditional Motion Gaming | **REAL SPORTS ARCADE** |
+| Feature | Traditional Motion Gaming | **REAL SPORTS ARCADE** | 
 | :--- | :--- | :--- |
 | **Hardware Needed** | VR Headset / Kinect / Joy-Con | **Any laptop or desktop webcam** |
 | **Setup Time** | Downloads, pairing & drivers | **Open `index.html` (`<10 seconds`)** |
