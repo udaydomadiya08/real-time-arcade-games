@@ -1,0 +1,21 @@
+{
+  "name": "real-sports-arcade",
+  "version": "1.0.0",
+  "description": "16 first-person 3D webcam motion-controlled sports and action games in the browser.",
+  "private": true,
+  "scripts": {
+    "start": "npx serve .",
+    "dev": "npx serve ."
+  },
+  "keywords": [
+    "webcam-game",
+    "threejs",
+    "mediapipe",
+    "motion-tracking",
+    "computer-vision",
+    "sports-game",
+    "browser-game",
+    "webgl"
+  ],
+  "license": "MIT"
+}

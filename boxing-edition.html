@@ -1,0 +1,2074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>REAL FIGHT — Real-Time Webcam 3D Boxing</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #08090d;
+    --panel: rgba(14, 17, 26, 0.88);
+    --panel-solid: #10141f;
+    --border: rgba(255, 255, 255, 0.1);
+    --crimson: #e11d48;
+    --crimson-glow: rgba(225, 29, 72, 0.45);
+    --gold: #f59e0b;
+    --gold-glow: rgba(245, 158, 11, 0.4);
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  #game-container {
+    position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #1a1f33 0%, #08090d 70%);
+  }
+
+  #three-canvas { display: block; width: 100%; height: 100%; }
+
+  .screen {
+    position: fixed; inset: 0; z-index: 20;
+    display: none; flex-direction: column; overflow-y: auto;
+  }
+  .screen.active { display: flex; }
+
+  /* Main Menu */
+  #screen-menu {
+    background: linear-gradient(125deg, rgba(8,9,13,0.92) 0%, rgba(15,18,30,0.80) 55%, rgba(225,29,72,0.18) 100%);
+    justify-content: center; align-items: center; padding: 24px;
+  }
+  .menu-shell {
+    width: 100%; max-width: 1040px;
+    display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 32px; align-items: center;
+  }
+  @media (max-width: 820px) { .menu-shell { grid-template-columns: 1fr; gap: 20px; } }
+  .brand-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--gold); background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 999px;
+    padding: 5px 14px; margin-bottom: 14px;
+  }
+  .brand-title {
+    font-size: clamp(44px, 7vw, 82px); font-weight: 900; line-height: 0.92;
+    letter-spacing: -0.03em; text-transform: uppercase;
+    background: linear-gradient(180deg, #ffffff 15%, #cbd5e1 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-title span {
+    background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub { margin-top: 14px; font-size: 14px; line-height: 1.55; color: var(--muted); max-width: 460px; }
+  .status-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 5px 11px; border-radius: 8px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #cbd5e1;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.warn { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  .dot.err { background: var(--crimson); box-shadow: 0 0 8px var(--crimson); }
+
+  .menu-card {
+    background: var(--panel); backdrop-filter: blur(18px);
+    border: 1px solid var(--border); border-radius: 18px;
+    padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .btn {
+    appearance: none; border: 1px solid var(--border); border-radius: 11px;
+    background: rgba(255,255,255,0.05); color: var(--text);
+    padding: 13px 18px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,0.11); border-color: rgba(255,255,255,0.28); transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+    border-color: rgba(251, 113, 133, 0.5); box-shadow: 0 8px 28px var(--crimson-glow);
+  }
+  .btn-gold {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    border-color: rgba(251, 191, 36, 0.5); box-shadow: 0 6px 22px var(--gold-glow);
+  }
+  .btn-sm { padding: 8px 13px; font-size: 12px; border-radius: 8px; }
+  .btn-tag { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.35); color: #e2e8f0; }
+  .menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Calibration */
+  #screen-calibration {
+    background: rgba(7, 9, 14, 0.96); backdrop-filter: blur(12px);
+    padding: 20px; align-items: center; justify-content: center;
+  }
+  .cal-shell {
+    width: 100%; max-width: 1080px; background: var(--panel-solid);
+    border: 1px solid var(--border); border-radius: 18px; overflow: hidden;
+    display: grid; grid-template-columns: 1.25fr 0.75fr; box-shadow: 0 28px 70px rgba(0,0,0,0.65);
+  }
+  @media (max-width: 860px) { .cal-shell { grid-template-columns: 1fr; } }
+  .cal-video-wrap {
+    position: relative; background: #040508; min-height: 360px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  #cal-canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cal-guide-badge {
+    position: absolute; top: 14px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+  }
+  .cal-pill {
+    background: rgba(8,10,16,0.82); border: 1px solid rgba(255,255,255,0.16);
+    padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .cal-warning {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(225, 29, 72, 0.9); color: #fff; padding: 8px 16px;
+    border-radius: 10px; font-size: 12px; font-weight: 700; display: none; text-align: center; max-width: 90%;
+  }
+  .cal-side { padding: 22px; display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--border); }
+  .step-bar { display: flex; gap: 6px; }
+  .step-seg { flex: 1; height: 5px; border-radius: 4px; background: rgba(255,255,255,0.12); }
+  .step-seg.done { background: var(--green); }
+  .step-seg.active { background: var(--crimson); }
+  .cal-heading { font-size: 19px; font-weight: 800; }
+  .cal-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .check-list { display: flex; flex-direction: column; gap: 8px; }
+  .check-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+  }
+  .check-item.done { border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.1); color: #bbf7d0; }
+  .check-item.active { border-color: rgba(245,158,11,0.6); background: rgba(245,158,11,0.12); color: #fde68a; }
+  .perm-help {
+    display: none; padding: 12px; border-radius: 10px;
+    background: rgba(225,29,72,0.12); border: 1px solid rgba(225,29,72,0.4);
+    font-size: 12px; line-height: 1.5; color: #fecdd3;
+  }
+
+  /* Settings & Controls */
+  #screen-settings, #screen-controls {
+    background: rgba(7, 9, 14, 0.92); backdrop-filter: blur(12px);
+    padding: 20px; align-items: center; justify-content: center;
+  }
+  .modal-card {
+    width: 100%; max-width: 720px; max-height: 90vh; overflow-y: auto;
+    background: var(--panel-solid); border: 1px solid var(--border);
+    border-radius: 18px; padding: 24px; box-shadow: 0 28px 70px rgba(0,0,0,0.65);
+  }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h2 { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .settings-grid { grid-template-columns: 1fr; } }
+  .field {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 11px; padding: 12px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .field label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); display: flex; justify-content: space-between;
+  }
+  .field select, .field input[type="range"] {
+    width: 100%; background: #0a0d15; color: var(--text);
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 7px; padding: 7px 10px; font-size: 13px;
+  }
+  .field input[type="range"] { padding: 0; accent-color: var(--crimson); }
+
+  /* HUD */
+  #hud-layer {
+    position: fixed; inset: 0; z-index: 15; pointer-events: none;
+    display: none; flex-direction: column; justify-content: space-between; padding: 16px 20px;
+  }
+  #hud-layer.active { display: flex; }
+  .hud-top { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: start; }
+  .fighter-panel {
+    background: rgba(10, 12, 20, 0.78); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px 14px;
+  }
+  .fighter-name-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .fighter-name { font-size: 14px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; }
+  .fighter-sub { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .bar-track { width: 100%; height: 14px; background: rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+  .bar-fill { height: 100%; width: 100%; transition: width 0.14s ease-out; }
+  .bar-hp-player { background: linear-gradient(90deg, #ef4444, #22c55e); }
+  .bar-hp-opp { background: linear-gradient(90deg, #e11d48, #fb7185); }
+  .bar-track.stamina { height: 7px; margin-bottom: 0; }
+  .bar-stam { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+
+  .clock-panel {
+    background: rgba(10, 12, 20, 0.86); backdrop-filter: blur(10px);
+    border: 1px solid rgba(245,158,11,0.35); border-radius: 14px;
+    padding: 8px 18px; text-align: center; min-width: 144px;
+  }
+  .clock-round { font-size: 11px; font-weight: 800; letter-spacing: 0.16em; color: var(--gold); text-transform: uppercase; }
+  .clock-time { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .clock-mode { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+
+  .center-banner {
+    position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+    z-index: 18; pointer-events: none; text-align: center; opacity: 0; transition: opacity 0.22s, transform 0.22s;
+  }
+  .center-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .center-banner-main {
+    font-size: clamp(36px, 7vw, 76px); font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: #fff;
+    text-shadow: 0 6px 32px rgba(225,29,72,0.8), 0 2px 6px rgba(0,0,0,0.95);
+  }
+  .center-banner-sub { font-size: 15px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); margin-top: 4px; }
+
+  .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .punch-stats {
+    background: rgba(10, 12, 20, 0.78); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px 14px; min-width: 230px;
+  }
+  .last-punch-label { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+  .last-punch-val { font-size: 18px; font-weight: 900; color: var(--gold); margin: 2px 0 8px; }
+  .stat-mini-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  .stat-mini b { display: block; font-size: 14px; font-weight: 800; }
+  .stat-mini span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+  .hud-controls-bar { display: flex; gap: 8px; pointer-events: auto; align-items: center; flex-wrap: wrap; }
+  .pip-wrap {
+    position: relative; width: 196px; height: 132px; border-radius: 12px; overflow: hidden;
+    border: 2px solid rgba(255,255,255,0.18); background: #040508; pointer-events: auto;
+  }
+  #pip-canvas { width: 100%; height: 100%; display: block; }
+  .pip-badge {
+    position: absolute; bottom: 5px; left: 6px; font-size: 9px; font-weight: 800;
+    background: rgba(0,0,0,0.7); padding: 2px 6px; border-radius: 4px; color: #e2e8f0;
+  }
+
+  #diag-panel {
+    position: fixed; top: 102px; left: 20px; z-index: 19; width: 270px;
+    background: rgba(6, 9, 16, 0.88); border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 12px; padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; line-height: 1.5; color: #e0f2fe; display: none; pointer-events: none;
+  }
+  #diag-panel.active { display: block; }
+  .diag-title { font-weight: 800; color: var(--cyan); margin-bottom: 4px; letter-spacing: 0.08em; }
+
+  #overlay-modal {
+    position: fixed; inset: 0; z-index: 25; background: rgba(5, 7, 12, 0.84);
+    backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  #overlay-modal.active { display: flex; }
+  .result-card {
+    width: 100%; max-width: 480px; background: var(--panel-solid);
+    border: 1px solid var(--border); border-radius: 18px; padding: 26px; text-align: center;
+  }
+  .result-title { font-size: 36px; font-weight: 900; text-transform: uppercase; }
+  .result-sub { font-size: 13px; color: var(--muted); margin: 6px 0 18px; }
+  .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+  .result-stat { background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .result-stat b { display: block; font-size: 20px; font-weight: 900; color: var(--gold); }
+  .result-stat span { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .result-actions { display: flex; flex-direction: column; gap: 10px; }
+
+  #damage-vignette {
+    position: fixed; inset: 0; z-index: 14; pointer-events: none;
+    background: radial-gradient(circle at center, transparent 52%, rgba(225, 29, 72, 0.72) 100%);
+    opacity: 0; transition: opacity 0.12s ease-out;
+  }
+  #toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px);
+    z-index: 35; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #webcam-video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -9999px; }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="three-canvas"></canvas>
+  <video id="webcam-video" autoplay playsinline muted></video>
+  <div id="damage-vignette"></div>
+
+  <!-- MAIN MENU -->
+  <div id="screen-menu" class="screen active">
+    <div class="menu-shell">
+      <div>
+        <div class="brand-kicker">WEBCAM MOTION-CONTROLLED 3D BOXING</div>
+        <h1 class="brand-title">REAL<br><span>FIGHT</span></h1>
+        <p class="brand-sub">
+          Stand in front of your webcam and fight naturally with zero controllers. Real-time MediaPipe Pose and Hand tracking translates your jabs, straights, hooks, uppercuts, guard, and slips directly into the ring against an adaptive AI opponent.
+        </p>
+        <div class="status-pills">
+          <div class="pill"><span id="menu-cam-dot" class="dot warn"></span><span id="menu-cam-status">Webcam Not Calibrated</span></div>
+          <div class="pill"><span id="menu-cv-dot" class="dot warn"></span><span id="menu-cv-status">Vision Engine Ready</span></div>
+          <div class="pill"><span class="dot ok"></span><span id="menu-champ-status">Championship: Bout 1/4</span></div>
+        </div>
+      </div>
+
+      <div class="menu-card">
+        <button id="btn-play" class="btn btn-primary"><span>PLAY NOW</span><span class="btn-tag">QUICK FIGHT</span></button>
+        <div class="menu-row">
+          <button id="btn-training" class="btn"><span>TRAINING</span><span class="btn-tag">DRILL</span></button>
+          <button id="btn-quick" class="btn"><span>QUICK FIGHT</span><span class="btn-tag">3 RDS</span></button>
+        </div>
+        <div class="menu-row">
+          <button id="btn-survival" class="btn"><span>SURVIVAL</span><span class="btn-tag">ENDLESS</span></button>
+          <button id="btn-championship" class="btn btn-gold"><span>CHAMPIONSHIP</span><span class="btn-tag">4 BOUTS</span></button>
+        </div>
+        <div class="menu-row">
+          <button id="btn-calibrate-menu" class="btn"><span>CALIBRATE CAM</span><span class="btn-tag">SETUP</span></button>
+          <button id="btn-settings" class="btn"><span>SETTINGS</span><span class="btn-tag">CONFIG</span></button>
+        </div>
+        <button id="btn-controls" class="btn"><span>CONTROLS &amp; PUNCH GUIDE</span><span class="btn-tag">INFO</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CALIBRATION SCREEN -->
+  <div id="screen-calibration" class="screen">
+    <div class="cal-shell">
+      <div class="cal-video-wrap">
+        <canvas id="cal-canvas" width="640" height="480"></canvas>
+        <div class="cal-guide-badge">
+          <span id="cal-step-pill" class="cal-pill">STEP 1 OF 4 — CAMERA POSITIONING</span>
+          <span id="cal-conf-pill" class="cal-pill">CONFIDENCE: 0%</span>
+        </div>
+        <div id="cal-warning" class="cal-warning"></div>
+      </div>
+
+      <div class="cal-side">
+        <div class="step-bar">
+          <div id="seg-1" class="step-seg active"></div>
+          <div id="seg-2" class="step-seg"></div>
+          <div id="seg-3" class="step-seg"></div>
+          <div id="seg-4" class="step-seg"></div>
+        </div>
+        <div id="cal-heading" class="cal-heading">Step 1: Camera Positioning</div>
+        <div id="cal-desc" class="cal-desc">
+          Enable your webcam and stand 1.2–2.2 meters back so your head, shoulders, and both hands fit inside the framing guide.
+        </div>
+
+        <div id="perm-help" class="perm-help">
+          <strong>Webcam Access Blocked or Unavailable</strong><br>
+          1. Click the camera/lock icon in your browser address bar.<br>
+          2. Set Camera permission to <strong>Allow</strong> and click Enable Webcam again.<br>
+          3. Ensure no other app is locking your camera, or use Keyboard Debug below.
+        </div>
+
+        <div id="cal-checklist" class="check-list"></div>
+
+        <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+          <button id="btn-enable-cam" class="btn btn-primary"><span>ENABLE WEBCAM</span><span class="btn-tag">START</span></button>
+          <button id="btn-cal-next" class="btn btn-gold" disabled><span>CONTINUE</span><span class="btn-tag">NEXT</span></button>
+          <div class="menu-row">
+            <button id="btn-cal-skip" class="btn btn-sm"><span>SKIP DRILL</span></button>
+            <button id="btn-cal-kb-fallback" class="btn btn-sm"><span>KEYBOARD DEBUG</span></button>
+          </div>
+          <button id="btn-cal-back" class="btn btn-sm"><span>RETURN TO MENU</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS SCREEN -->
+  <div id="screen-settings" class="screen">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Game &amp; Vision Settings</h2>
+        <button id="btn-settings-close" class="btn btn-sm">CLOSE</button>
+      </div>
+      <div class="settings-grid">
+        <div class="field">
+          <label>Camera Device</label>
+          <select id="set-camera"><option value="">Default Webcam</option></select>
+        </div>
+        <div class="field">
+          <label>AI Difficulty</label>
+          <select id="set-difficulty">
+            <option value="EASY">Easy — Forgiving Openings</option>
+            <option value="NORMAL" selected>Normal — Balanced Boxer</option>
+            <option value="HARD">Hard — Tactical Counter-Puncher</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Graphics Preset</label>
+          <select id="set-graphics">
+            <option value="LOW">Low (Integrated GPU)</option>
+            <option value="MEDIUM">Medium (Balanced)</option>
+            <option value="HIGH" selected>High (Full Arena Lighting)</option>
+            <option value="ULTRA">Ultra (Max Shadows &amp; Crowd)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Camera View</label>
+          <select id="set-camview">
+            <option value="FIRST_PERSON" selected>First-Person (Eyes View)</option>
+            <option value="SHOULDER">Over-Shoulder 3D Boxer</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Punch Sensitivity <span id="val-punch-sens">1.00x</span></label>
+          <input id="set-punch-sens" type="range" min="0.5" max="1.8" step="0.05" value="1.0">
+        </div>
+        <div class="field">
+          <label>Tracking Smoothing <span id="val-cam-sens">0.45</span></label>
+          <input id="set-cam-sens" type="range" min="0.15" max="0.85" step="0.05" value="0.45">
+        </div>
+        <div class="field">
+          <label>Detection Confidence <span id="val-det-conf">45%</span></label>
+          <input id="set-det-conf" type="range" min="0.2" max="0.8" step="0.05" value="0.45">
+        </div>
+        <div class="field">
+          <label>Master Sound Volume <span id="val-volume">80%</span></label>
+          <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.8">
+        </div>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+        <button id="btn-settings-recal" class="btn btn-sm">RECALIBRATE WEBCAM</button>
+        <button id="btn-settings-save" class="btn btn-primary btn-sm">SAVE &amp; APPLY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS SCREEN -->
+  <div id="screen-controls" class="screen">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Webcam Boxing Controls</h2>
+        <button id="btn-controls-close" class="btn btn-sm">CLOSE</button>
+      </div>
+      <div class="settings-grid" style="margin-bottom:14px;">
+        <div class="field">
+          <label style="color:var(--gold);">OFFENSE (WEBCAM)</label>
+          <div style="font-size:12px; line-height:1.65; color:#e2e8f0;">
+            <strong>Left Jab:</strong> Snap left hand straight toward camera.<br>
+            <strong>Right Straight:</strong> Drive right hand straight forward.<br>
+            <strong>Left / Right Hook:</strong> Swing hand in a fast horizontal arc.<br>
+            <strong>Left / Right Uppercut:</strong> Drive fist rapidly upward from waist to chin.
+          </div>
+        </div>
+        <div class="field">
+          <label style="color:var(--cyan);">DEFENSE (WEBCAM)</label>
+          <div style="font-size:12px; line-height:1.65; color:#e2e8f0;">
+            <strong>Guard:</strong> Hold both fists near chin/face.<br>
+            <strong>Dodge Left / Right:</strong> Slip head &amp; shoulders laterally.<br>
+            <strong>Pull Back:</strong> Lean upper body away from camera.<br>
+            <strong>Return to Guard:</strong> Pull fist back after punching.
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Optional Keyboard Debug Fallback</label>
+        <div style="font-size:12px; line-height:1.6; color:var(--muted);">
+          <code>Q</code> Left Jab | <code>E</code> Right Straight | <code>A</code> Left Hook | <code>D</code> Right Hook |
+          <code>Z</code> Left Uppercut | <code>C</code> Right Uppercut | <code>Space</code> Hold Guard |
+          <code>← / →</code> Dodge | <code>↓</code> Pull Back | <code>V</code> Diagnostics | <code>Esc</code> Pause
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIGHT HUD -->
+  <div id="hud-layer">
+    <div class="hud-top">
+      <div class="fighter-panel">
+        <div class="fighter-name-row">
+          <span id="hud-p-name" class="fighter-name">YOU (CHALLENGER)</span>
+          <span id="hud-p-hp-text" class="fighter-sub">100%</span>
+        </div>
+        <div class="bar-track"><div id="hud-p-hp" class="bar-fill bar-hp-player"></div></div>
+        <div class="bar-track stamina"><div id="hud-p-stam" class="bar-fill bar-stam"></div></div>
+      </div>
+      <div class="clock-panel">
+        <div id="hud-round" class="clock-round">ROUND 1 / 3</div>
+        <div id="hud-timer" class="clock-time">01:30</div>
+        <div id="hud-mode" class="clock-mode">QUICK FIGHT</div>
+      </div>
+      <div class="fighter-panel">
+        <div class="fighter-name-row">
+          <span id="hud-o-hp-text" class="fighter-sub">100%</span>
+          <span id="hud-o-name" class="fighter-name">MARCUS "IRON" VANCE</span>
+        </div>
+        <div class="bar-track"><div id="hud-o-hp" class="bar-fill bar-hp-opp"></div></div>
+        <div class="bar-track stamina"><div id="hud-o-stam" class="bar-fill bar-stam"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="punch-stats">
+        <div class="last-punch-label">LAST DETECTED ACTION</div>
+        <div id="hud-last-punch" class="last-punch-val">GUARD READY</div>
+        <div class="stat-mini-grid">
+          <div class="stat-mini"><b id="st-thrown">0</b><span>Thrown</span></div>
+          <div class="stat-mini"><b id="st-landed" style="color:var(--green)">0</b><span>Landed</span></div>
+          <div class="stat-mini"><b id="st-blocked" style="color:var(--gold)">0</b><span>Blocked</span></div>
+          <div class="stat-mini"><b id="st-missed" style="color:var(--muted)">0</b><span>Missed</span></div>
+        </div>
+      </div>
+
+      <div class="hud-controls-bar">
+        <button id="btn-hud-diag" class="btn btn-sm">DIAGNOSTICS</button>
+        <button id="btn-hud-camview" class="btn btn-sm">CAM VIEW</button>
+        <button id="btn-hud-recal" class="btn btn-sm">RECALIBRATE</button>
+        <button id="btn-hud-pause" class="btn btn-sm">PAUSE</button>
+      </div>
+
+      <div class="pip-wrap" id="pip-wrap">
+        <canvas id="pip-canvas" width="240" height="160"></canvas>
+        <div id="pip-badge" class="pip-badge">WEBCAM LIVE</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="diag-panel">
+    <div class="diag-title">DIAGNOSTIC TELEMETRY [V]</div>
+    <div id="diag-body">Initializing...</div>
+  </div>
+
+  <div id="center-banner" class="center-banner">
+    <div id="center-banner-main" class="center-banner-main">ROUND 1</div>
+    <div id="center-banner-sub" class="center-banner-sub">FIGHT!</div>
+  </div>
+
+  <div id="overlay-modal">
+    <div class="result-card">
+      <div id="res-title" class="result-title">KNOCKOUT!</div>
+      <div id="res-sub" class="result-sub">You defeated Marcus Vance</div>
+      <div id="res-stats" class="result-stats">
+        <div class="result-stat"><b id="res-landed">0</b><span>Hits Landed</span></div>
+        <div class="result-stat"><b id="res-acc">0%</b><span>Accuracy (Landed/Thrown)</span></div>
+        <div class="result-stat"><b id="res-kds">0</b><span>Knockdowns</span></div>
+      </div>
+      <div class="result-actions">
+        <button id="btn-res-primary" class="btn btn-primary"><span>REMATCH</span><span class="btn-tag">PLAY</span></button>
+        <button id="btn-res-resume" class="btn btn-gold" style="display:none;"><span>RESUME FIGHT</span></button>
+        <button id="btn-res-menu" class="btn"><span>RETURN TO MAIN MENU</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const OPPONENT_ROSTER = [
+    { name: 'MARCUS "IRON" VANCE', trunks: 0xdc2626, trim: 0xfacc15, skin: 0x8d5524, gloves: 0xb91c1c, scale: 1.0, hp: 100, diff: 'EASY' },
+    { name: 'DIEGO "EL RAYO" CRUZ', trunks: 0x0284c7, trim: 0xf8fafc, skin: 0xc68642, gloves: 0x0369a1, scale: 0.98, hp: 112, diff: 'NORMAL' },
+    { name: 'VIKTOR "THE ANVIL" VOLKOV', trunks: 0x16a34a, trim: 0xfef08a, skin: 0xe0ac69, gloves: 0x15803d, scale: 1.05, hp: 125, diff: 'HARD' },
+    { name: 'KING DARIUS COLE (CHAMP)', trunks: 0x111827, trim: 0xf59e0b, skin: 0x5c381f, gloves: 0xd97706, scale: 1.04, hp: 140, diff: 'HARD' }
+  ];
+
+  const GameState = {
+    screen: 'MENU', mode: 'QUICK_FIGHT', pendingMode: 'QUICK_FIGHT',
+    paused: false, matchActive: false, round: 1, totalRounds: 3, roundDuration: 90, roundTimer: 90,
+    survivalStreak: 0, championshipBout: 0, hitStopTimer: 0, cameraShake: 0,
+    diagnosticMode: false, keyboardFallbackEnabled: false, calibrated: false,
+    settings: {
+      cameraId: '', difficulty: 'NORMAL', graphics: 'HIGH', camView: 'FIRST_PERSON',
+      punchSensitivity: 1.0, smoothing: 0.45, confidenceThreshold: 0.45, volume: 0.8
+    },
+    stats: { thrown: 0, landed: 0, blocked: 0, missed: 0, playerKnockdowns: 0, oppKnockdowns: 0, lastPunch: 'GUARD READY', scorePlayer: 0, scoreOpp: 0 },
+    resetMatchStats() {
+      this.stats = { thrown: 0, landed: 0, blocked: 0, missed: 0, playerKnockdowns: 0, oppKnockdowns: 0, lastPunch: 'GUARD READY', scorePlayer: 0, scoreOpp: 0 };
+    }
+  };
+
+  try {
+    const saved = localStorage.getItem('realfight_settings_v2');
+    if (saved) Object.assign(GameState.settings, JSON.parse(saved));
+  } catch (e) {}
+  function saveSettings() { try { localStorage.setItem('realfight_settings_v2', JSON.stringify(GameState.settings)); } catch (e) {} }
+  function showToast(msg, ms = 2600) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  class PerformanceMonitor {
+    constructor() { this.frames = 0; this.lastTime = performance.now(); this.fps = 60; this.frameMs = 16.6; this.visionMs = 0; }
+    tick(dtMs) {
+      this.frames++; this.frameMs = this.frameMs * 0.9 + dtMs * 0.1;
+      const now = performance.now();
+      if (now - this.lastTime >= 500) { this.fps = Math.round((this.frames * 1000) / (now - this.lastTime)); this.frames = 0; this.lastTime = now; }
+    }
+  }
+
+  class AudioManager {
+    constructor() { this.ctx = null; this.masterGain = null; this.crowdGain = null; this.crowdRunning = false; this.noiseBuffer = null; }
+    init() {
+      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      this.ctx = new AC(); this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = GameState.settings.volume; this.masterGain.connect(this.ctx.destination);
+      const sr = this.ctx.sampleRate; this.noiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+      const data = this.noiseBuffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      this.startCrowdAmbience();
+    }
+    setVolume(v) { if (this.masterGain && this.ctx) this.masterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+    _panNode(pan = 0) {
+      if (this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(this.masterGain); return p; }
+      return this.masterGain;
+    }
+    startCrowdAmbience() {
+      if (!this.ctx || this.crowdRunning) return; this.crowdRunning = true;
+      const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer; src.loop = true;
+      const filter = this.ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = 420; filter.Q.value = 0.9;
+      this.crowdGain = this.ctx.createGain(); this.crowdGain.gain.value = 0.045;
+      src.connect(filter); filter.connect(this.crowdGain); this.crowdGain.connect(this.masterGain); src.start();
+    }
+    swellCrowd(intensity = 0.16, duration = 1.4) {
+      if (!this.ctx || !this.crowdGain) return; const t = this.ctx.currentTime;
+      this.crowdGain.gain.cancelScheduledValues(t); this.crowdGain.gain.setTargetAtTime(intensity, t, 0.08);
+      this.crowdGain.gain.setTargetAtTime(0.045, t + duration * 0.4, 0.45);
+    }
+    playWhoosh(pan = 0, power = 0.8) {
+      if (!this.ctx) return; const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.6;
+      f.frequency.setValueAtTime(280, t); f.frequency.exponentialRampToValueAtTime(1100 * power, t + 0.09); f.frequency.exponentialRampToValueAtTime(220, t + 0.18);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.22 * power, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      src.connect(f); f.connect(g); g.connect(this._panNode(pan)); src.start(t); src.stop(t + 0.21);
+    }
+    playImpact(zone = 'HEAD', power = 1.0, pan = 0) {
+      if (!this.ctx) return; const t = this.ctx.currentTime; const dest = this._panNode(pan);
+      const osc = this.ctx.createOscillator(); const og = this.ctx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime((zone === 'HEAD' ? 155 : 105) * (0.9 + power * 0.2), t);
+      osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
+      og.gain.setValueAtTime(0.55 * power, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(og); og.connect(dest); osc.start(t); osc.stop(t + 0.17);
+      const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter(); f.type = zone === 'HEAD' ? 'highpass' : 'lowpass'; f.frequency.value = zone === 'HEAD' ? 900 : 650;
+      const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.42 * power, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      n.connect(f); f.connect(ng); ng.connect(dest); n.start(t); n.stop(t + 0.11);
+      if (power > 0.78) this.swellCrowd(0.18, 1.2);
+    }
+    playBlock(pan = 0) {
+      if (!this.ctx) return; const t = this.ctx.currentTime; const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(190, t); osc.frequency.exponentialRampToValueAtTime(75, t + 0.07);
+      g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      osc.connect(g); g.connect(this._panNode(pan)); osc.start(t); osc.stop(t + 0.09);
+    }
+    playBell(strikes = 1) {
+      if (!this.ctx) return;
+      for (let s = 0; s < strikes; s++) {
+        const t = this.ctx.currentTime + s * 0.28;
+        [880, 1318, 1760, 2489].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.18 / (idx + 1), t); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.4);
+          osc.connect(g); g.connect(this.masterGain); osc.start(t); osc.stop(t + 1.45);
+        });
+      }
+    }
+    playKnockdown() {
+      if (!this.ctx) return; const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(92, t); osc.frequency.exponentialRampToValueAtTime(24, t + 0.35);
+      g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      osc.connect(g); g.connect(this.masterGain); osc.start(t); osc.stop(t + 0.4);
+      this.swellCrowd(0.26, 2.2);
+    }
+    playFootstep(pan = 0) {
+      if (!this.ctx) return; const t = this.ctx.currentTime;
+      const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 340;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      n.connect(f); f.connect(g); g.connect(this._panNode(pan)); n.start(t); n.stop(t + 0.07);
+    }
+    playFanfare(win = true) {
+      if (!this.ctx) return;
+      const notes = win ? [523.25, 659.25, 783.99, 1046.5] : [311.13, 277.18, 246.94, 196.0];
+      notes.forEach((f, i) => {
+        const t = this.ctx.currentTime + i * 0.16;
+        const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+        osc.type = win ? 'triangle' : 'sawtooth'; osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        osc.connect(g); g.connect(this.masterGain); osc.start(t); osc.stop(t + 0.48);
+      });
+    }
+  }
+
+  class WebcamManager {
+    constructor(videoEl) { this.video = videoEl; this.stream = null; this.active = false; this.devices = []; this.error = null; this.width = 640; this.height = 480; }
+    async enumerate() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        this.devices = all.filter(d => d.kind === 'videoinput');
+        const sel = document.getElementById('set-camera');
+        if (sel) {
+          sel.innerHTML = '<option value="">Default Webcam</option>';
+          this.devices.forEach((d, idx) => {
+            const opt = document.createElement('option');
+            opt.value = d.deviceId; opt.textContent = d.label || `Camera ${idx + 1}`;
+            if (d.deviceId === GameState.settings.cameraId) opt.selected = true;
+            sel.appendChild(opt);
+          });
+        }
+        return this.devices;
+      } catch (e) { return []; }
+    }
+    async start(deviceId = '') {
+      if (this.active && this.stream && this.stream.getVideoTracks().some(t => t.readyState === 'live') && (!deviceId || this._deviceId === deviceId)) {
+        return true;
+      }
+      if (this._startPromise) return this._startPromise;
+      this._startPromise = (async () => {
+        this.stop(); this.error = null;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { this.error = 'getUserMedia unavailable.'; return false; }
+        try {
+          const constraints = { audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } };
+          if (deviceId) constraints.video.deviceId = { exact: deviceId };
+          try {
+            this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+          } catch (firstErr) {
+            if (firstErr.name === 'NotAllowedError' || firstErr.name === 'SecurityError') throw firstErr;
+            this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          }
+          this._deviceId = deviceId;
+          this.video.muted = true;
+          this.video.playsInline = true;
+          this.video.srcObject = this.stream;
+          try {
+            await this.video.play();
+          } catch (playErr) {
+            await new Promise(res => {
+              const onReady = () => { this.video.removeEventListener('loadedmetadata', onReady); res(); };
+              this.video.addEventListener('loadedmetadata', onReady, { once: true });
+              setTimeout(res, 400);
+            });
+            try { await this.video.play(); } catch (e2) {}
+          }
+          this.width = this.video.videoWidth || 640; this.height = this.video.videoHeight || 480;
+          this.active = true; await this.enumerate(); return true;
+        } catch (err) {
+          this.error = err.name === 'NotAllowedError' ? 'Camera permission denied.' : (err.message || 'Unable to access webcam.');
+          this.active = false; return false;
+        } finally {
+          this._startPromise = null;
+        }
+      })();
+      return this._startPromise;
+    }
+    stop() { if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; } this.active = false; }
+  }
+
+  class VisionEngine {
+    constructor() {
+      this.mode = 'INIT'; this.poseLandmarker = null; this.handLandmarker = null; this.loading = false;
+      this.ofCanvas = document.createElement('canvas'); this.ofCanvas.width = 96; this.ofCanvas.height = 72;
+      this.ofCtx = this.ofCanvas.getContext('2d', { willReadFrequently: true }); this.prevFrame = null;
+      this.smoothed = {
+        head: { x: 0.5, y: 0.26, z: 0, c: 0 }, lShoulder: { x: 0.38, y: 0.44, z: 0, c: 0 }, rShoulder: { x: 0.62, y: 0.44, z: 0, c: 0 },
+        lElbow: { x: 0.33, y: 0.62, z: 0, c: 0 }, rElbow: { x: 0.67, y: 0.62, z: 0, c: 0 },
+        lWrist: { x: 0.40, y: 0.50, z: 0, c: 0 }, rWrist: { x: 0.60, y: 0.50, z: 0, c: 0 },
+        leftHandVisible: false, rightHandVisible: false, bodyVisible: false, confidence: 0, lastValidTime: 0
+      };
+    }
+    async initMediaPipe() {
+      if (this.loading || this.poseLandmarker) return; this.loading = true;
+      const cvDot = document.getElementById('menu-cv-dot'); const cvTxt = document.getElementById('menu-cv-status');
+      if (cvTxt) cvTxt.textContent = 'Loading MediaPipe Vision...';
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+        this.poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: 'GPU' },
+          runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.45, minTrackingConfidence: 0.45
+        });
+        try {
+          this.handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+            runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45
+          });
+        } catch (e) { this.handLandmarker = null; }
+        this.mode = 'MEDIAPIPE';
+        if (cvDot) cvDot.className = 'dot ok';
+        if (cvTxt) cvTxt.textContent = 'MediaPipe Pose + Hand Active';
+      } catch (e) {
+        this.mode = 'OPTICAL_FALLBACK';
+        if (cvDot) cvDot.className = 'dot ok';
+        if (cvTxt) cvTxt.textContent = 'Realtime Motion CV Active';
+      } finally { this.loading = false; }
+    }
+    _lerpPoint(dst, nx, ny, nz, nc, alpha) {
+      dst.x += (nx - dst.x) * alpha; dst.y += (ny - dst.y) * alpha; dst.z += (nz - dst.z) * alpha; dst.c = dst.c * 0.7 + nc * 0.3;
+    }
+    process(video, nowMs) {
+      if (!video || video.readyState < 2) return this.smoothed;
+      if (this.mode === 'INIT') {
+        // Still loading MediaPipe models — never emit noisy fallback landmarks while loading
+        this.smoothed.confidence = 0;
+        return this.smoothed;
+      }
+      const alpha = 1 - Math.min(0.85, Math.max(0.2, GameState.settings.smoothing));
+      if (this.mode === 'MEDIAPIPE' && this.poseLandmarker) {
+        try {
+          const poseRes = this.poseLandmarker.detectForVideo(video, nowMs);
+          if (poseRes && poseRes.landmarks && poseRes.landmarks.length > 0) {
+            const lm = poseRes.landmarks[0];
+            const nose = lm[0], ls = lm[11], rs = lm[12], le = lm[13], re = lm[14], lw = lm[15], rw = lm[16];
+            this._lerpPoint(this.smoothed.head, 1 - nose.x, nose.y, nose.z, nose.visibility ?? 0.9, alpha);
+            this._lerpPoint(this.smoothed.lShoulder, 1 - ls.x, ls.y, ls.z, ls.visibility ?? 0.9, alpha);
+            this._lerpPoint(this.smoothed.rShoulder, 1 - rs.x, rs.y, rs.z, rs.visibility ?? 0.9, alpha);
+            this._lerpPoint(this.smoothed.lElbow, 1 - le.x, le.y, le.z, le.visibility ?? 0.85, alpha);
+            this._lerpPoint(this.smoothed.rElbow, 1 - re.x, re.y, re.z, re.visibility ?? 0.85, alpha);
+            this._lerpPoint(this.smoothed.lWrist, 1 - lw.x, lw.y, lw.z, lw.visibility ?? 0.85, alpha);
+            this._lerpPoint(this.smoothed.rWrist, 1 - rw.x, rw.y, rw.z, rw.visibility ?? 0.85, alpha);
+            // Refine X/Y gently from HandLandmarker WITHOUT altering Pose Z-space (prevents fake Z-jump punches)
+            if (this.handLandmarker) {
+              const handRes = this.handLandmarker.detectForVideo(video, nowMs);
+              if (handRes && handRes.landmarks) {
+                for (let i = 0; i < handRes.landmarks.length; i++) {
+                  const w = handRes.landmarks[i][0]; const mx = 1 - w.x;
+                  const dL = Math.hypot(mx - this.smoothed.lWrist.x, w.y - this.smoothed.lWrist.y);
+                  const dR = Math.hypot(mx - this.smoothed.rWrist.x, w.y - this.smoothed.rWrist.y);
+                  if (dL < 0.18 && dL < dR) this._lerpPoint(this.smoothed.lWrist, mx, w.y, this.smoothed.lWrist.z, 0.95, 0.35);
+                  else if (dR < 0.18 && dR <= dL) this._lerpPoint(this.smoothed.rWrist, mx, w.y, this.smoothed.rWrist.z, 0.95, 0.35);
+                }
+              }
+            }
+            this.smoothed.confidence = ((ls.visibility ?? 0.8) + (rs.visibility ?? 0.8) + (lw.visibility ?? 0.7) + (rw.visibility ?? 0.7)) / 4;
+            this.smoothed.bodyVisible = (ls.visibility ?? 0.8) > 0.45 && (rs.visibility ?? 0.8) > 0.45;
+            this.smoothed.leftHandVisible = (lw.visibility ?? 0.8) > 0.45 && (le.visibility ?? 0.8) > 0.4;
+            this.smoothed.rightHandVisible = (rw.visibility ?? 0.8) > 0.45 && (re.visibility ?? 0.8) > 0.4;
+            this.smoothed.lastValidTime = nowMs;
+            return this.smoothed;
+          } else {
+            this.smoothed.confidence = 0;
+            this.smoothed.bodyVisible = false;
+            return this.smoothed;
+          }
+        } catch (err) {
+          return this.smoothed;
+        }
+      }
+      if (this.mode === 'OPTICAL_FALLBACK') {
+        this._processOpticalFallback(video, nowMs, alpha);
+      }
+      return this.smoothed;
+    }
+    _processOpticalFallback(video, nowMs, alpha) {
+      const w = this.ofCanvas.width, h = this.ofCanvas.height;
+      this.ofCtx.save(); this.ofCtx.scale(-1, 1); this.ofCtx.drawImage(video, -w, 0, w, h); this.ofCtx.restore();
+      const img = this.ofCtx.getImageData(0, 0, w, h).data;
+      if (!this.prevFrame) { this.prevFrame = new Uint8ClampedArray(img); return; }
+      // Compute average brightness shift to cancel webcam auto-exposure flicker
+      let lumDelta = 0, samples = 0;
+      for (let i = 0; i < img.length; i += 32) { lumDelta += (img[i] - this.prevFrame[i]); samples++; }
+      const avgShift = lumDelta / Math.max(1, samples);
+
+      let lSumX = 0, lSumY = 0, lMass = 0, rSumX = 0, rSumY = 0, rMass = 0;
+      for (let y = 6; y < h - 6; y += 2) {
+        for (let x = 6; x < w - 6; x += 2) {
+          const i = (y * w + x) * 4;
+          const diff = Math.abs((img[i] - this.prevFrame[i]) - avgShift) +
+                       Math.abs((img[i+1] - this.prevFrame[i+1]) - avgShift) +
+                       Math.abs((img[i+2] - this.prevFrame[i+2]) - avgShift);
+          if (diff > 85) {
+            const nx = x / w, ny = y / h;
+            if (nx < 0.48) { lSumX += nx * diff; lSumY += ny * diff; lMass += diff; }
+            else if (nx > 0.52) { rSumX += nx * diff; rSumY += ny * diff; rMass += diff; }
+          }
+        }
+      }
+      this.prevFrame.set(img);
+      this._lerpPoint(this.smoothed.head, 0.5, 0.26, 0, 0.8, 0.1);
+      this._lerpPoint(this.smoothed.lShoulder, 0.37, 0.45, 0, 0.8, 0.1);
+      this._lerpPoint(this.smoothed.rShoulder, 0.63, 0.45, 0, 0.8, 0.1);
+      if (lMass > 19000) this._lerpPoint(this.smoothed.lWrist, lSumX / lMass, lSumY / lMass, -Math.min(0.45, lMass / 90000), 0.85, 0.5);
+      else this._lerpPoint(this.smoothed.lWrist, 0.38, 0.50, 0, 0.72, 0.15);
+      if (rMass > 19000) this._lerpPoint(this.smoothed.rWrist, rSumX / rMass, rSumY / rMass, -Math.min(0.45, rMass / 90000), 0.85, 0.5);
+      else this._lerpPoint(this.smoothed.rWrist, 0.62, 0.50, 0, 0.72, 0.15);
+      this._lerpPoint(this.smoothed.lElbow, (this.smoothed.lShoulder.x + this.smoothed.lWrist.x) * 0.5 - 0.04, 0.62, 0, 0.75, 0.25);
+      this._lerpPoint(this.smoothed.rElbow, (this.smoothed.rShoulder.x + this.smoothed.rWrist.x) * 0.5 + 0.04, 0.62, 0, 0.75, 0.25);
+      this.smoothed.bodyVisible = this.smoothed.leftHandVisible = this.smoothed.rightHandVisible = true;
+      this.smoothed.confidence = 0.78; this.smoothed.lastValidTime = nowMs;
+    }
+    drawOverlay(ctx, video, w, h, showGuide = false) {
+      ctx.save(); ctx.scale(-1, 1);
+      if (video && video.readyState >= 2) ctx.drawImage(video, -w, 0, w, h);
+      else { ctx.fillStyle = '#07090f'; ctx.fillRect(-w, 0, w, h); }
+      ctx.restore();
+      if (showGuide) {
+        ctx.save();
+        ctx.strokeStyle = this.smoothed.bodyVisible ? 'rgba(34,197,94,0.75)' : 'rgba(245,158,11,0.75)';
+        ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]);
+        ctx.strokeRect(w * 0.18, h * 0.08, w * 0.64, h * 0.84);
+        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.26, w * 0.085, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      const s = this.smoothed; if (s.confidence < 0.15) return;
+      const line = (a, b, col) => { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x*w, a.y*h); ctx.lineTo(b.x*w, b.y*h); ctx.stroke(); };
+      const dot = (p, col, r = 6) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x*w, p.y*h, r, 0, Math.PI*2); ctx.fill(); };
+      line(s.lShoulder, s.rShoulder, '#38bdf8'); line(s.lShoulder, s.lElbow, '#38bdf8'); line(s.lElbow, s.lWrist, '#fb7185');
+      line(s.rShoulder, s.rElbow, '#38bdf8'); line(s.rElbow, s.rWrist, '#f59e0b');
+      dot(s.head, '#fff', 6); dot(s.lShoulder, '#38bdf8', 5); dot(s.rShoulder, '#38bdf8', 5);
+      dot(s.lElbow, '#38bdf8', 5); dot(s.rElbow, '#38bdf8', 5); dot(s.lWrist, '#e11d48', 8); dot(s.rWrist, '#f59e0b', 8);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('L', s.lWrist.x * w, s.lWrist.y * h - 11);
+      ctx.fillText('R', s.rWrist.x * w, s.rWrist.y * h - 11);
+    }
+  }
+
+  class PunchRecognitionEngine {
+    constructor() {
+      this.history = []; this.maxHistory = 18;
+      this.baseline = { headX: 0.5, headY: 0.26, shoulderWidth: 0.24, guardY: 0.48, headZ: 0 };
+      this.cooldowns = { left: 0, right: 0, dodge: 0 };
+      this.armed = { left: true, right: true };
+      this.lastAction = 'IDLE'; this.lastActionTime = 0; this.inGuard = false; this.dodgeState = 'NONE';
+      this.moveZ = 0; // +1 = lean/move forward, -1 = lean/move backward
+      this.moveX = 0; // -1 = lean/move left, +1 = lean/move right
+      this.telemetry = { lSpeed: 0, rSpeed: 0, lExt: 0, rExt: 0, lElbowDeg: 90, rElbowDeg: 90, headDx: 0, swRatio: 1, state: 'CALM' };
+      this.listeners = [];
+    }
+    onAction(cb) { this.listeners.push(cb); }
+    emit(action, meta = {}) { this.lastAction = action; this.lastActionTime = performance.now(); for (const cb of this.listeners) cb(action, meta); }
+    calibrateBaseline(s) {
+      if (!s || !s.bodyVisible) return;
+      this.baseline.headX = s.head.x; this.baseline.headY = s.head.y; this.baseline.headZ = s.head.z || 0;
+      this.baseline.shoulderWidth = Math.max(0.12, Math.min(0.5, Math.abs(s.rShoulder.x - s.lShoulder.x) || 0.24));
+      this.baseline.guardY = (s.lShoulder.y + s.head.y) * 0.5 + 0.08;
+    }
+    update(s, nowMs) {
+      if (!s || s.confidence < GameState.settings.confidenceThreshold * 0.65) {
+        if (nowMs - s.lastValidTime > 400) { this.inGuard = false; this.dodgeState = 'NONE'; this.moveZ = 0; this.moveX = 0; }
+        return;
+      }
+      const sw = Math.abs(s.rShoulder.x - s.lShoulder.x);
+      this.history.push({
+        t: nowMs, lw: { ...s.lWrist }, rw: { ...s.rWrist }, le: { ...s.lElbow }, re: { ...s.rElbow },
+        ls: { ...s.lShoulder }, rs: { ...s.rShoulder }, head: { ...s.head }, sw
+      });
+      if (this.history.length > this.maxHistory) this.history.shift();
+      if (this.history.length < 5) return;
+
+      const cur = this.history[this.history.length - 1];
+      const mid = this.history[this.history.length - 3];
+      const prev = this.history[this.history.length - 5];
+      const dt = Math.max(0.032, (cur.t - prev.t) / 1000);
+      const sens = GameState.settings.punchSensitivity;
+
+      // Continuous Forward / Backward & Lateral Body Movement
+      const headDx = cur.head.x - this.baseline.headX;
+      const swRatio = sw / Math.max(0.1, this.baseline.shoulderWidth);
+      this.telemetry.headDx = headDx;
+      this.telemetry.swRatio = swRatio;
+
+      // Move forward when leaning/stepping closer (swRatio > 1.10), backward when leaning/stepping back (swRatio < 0.90)
+      if (swRatio > 1.09) this.moveZ = Math.min(1, (swRatio - 1.09) / 0.22);
+      else if (swRatio < 0.91) this.moveZ = -Math.min(1, (0.91 - swRatio) / 0.20);
+      else this.moveZ = 0;
+
+      if (Math.abs(headDx) > 0.05) this.moveX = Math.max(-1, Math.min(1, (headDx - Math.sign(headDx) * 0.05) / 0.14));
+      else this.moveX = 0;
+
+      // Discrete Dodge / Pull-back triggers for combat evasion
+      if (nowMs > this.cooldowns.dodge) {
+        if (headDx < -0.115 / sens) {
+          if (this.dodgeState !== 'DODGE_LEFT') { this.dodgeState = 'DODGE_LEFT'; this.cooldowns.dodge = nowMs + 420; this.emit('DODGE_LEFT', { power: 0.7 }); }
+        } else if (headDx > 0.115 / sens) {
+          if (this.dodgeState !== 'DODGE_RIGHT') { this.dodgeState = 'DODGE_RIGHT'; this.cooldowns.dodge = nowMs + 420; this.emit('DODGE_RIGHT', { power: 0.7 }); }
+        } else if (swRatio < 0.80) {
+          if (this.dodgeState !== 'PULL_BACK') { this.dodgeState = 'PULL_BACK'; this.cooldowns.dodge = nowMs + 420; this.emit('PULL_BACK', { power: 0.65 }); }
+        } else if (Math.abs(headDx) < 0.065 && swRatio > 0.88) {
+          this.dodgeState = 'NONE';
+        }
+      }
+
+      // Analyze Left & Right Hands Independently using Shoulder -> Elbow -> Wrist biomechanics
+      const lRes = this._analyzeHand('left', cur.lw, mid.lw, prev.lw, cur.le, prev.le, cur.ls, prev.ls, s.leftHandVisible, dt, sens, nowMs);
+      const rRes = this._analyzeHand('right', cur.rw, mid.rw, prev.rw, cur.re, prev.re, cur.rs, prev.rs, s.rightHandVisible, dt, sens, nowMs);
+      this.telemetry.lSpeed = lRes.speed; this.telemetry.rSpeed = rRes.speed;
+      this.telemetry.lExt = lRes.extension; this.telemetry.rExt = rRes.extension;
+      this.telemetry.lElbowDeg = lRes.elbowDeg; this.telemetry.rElbowDeg = rRes.elbowDeg;
+
+      // Guard Detection (both hands raised near face/chin & calm)
+      const lNear = Math.hypot(cur.lw.x - cur.head.x, cur.lw.y - (cur.head.y + 0.14)) < 0.25 && cur.lw.y < cur.ls.y + 0.06;
+      const rNear = Math.hypot(cur.rw.x - cur.head.x, cur.rw.y - (cur.head.y + 0.14)) < 0.25 && cur.rw.y < cur.rs.y + 0.06;
+      const calm = lRes.speed < 0.95 && rRes.speed < 0.95;
+      const nextGuard = lNear && rNear && calm;
+      if (nextGuard && !this.inGuard) { this.inGuard = true; this.emit('GUARD', { power: 0 }); }
+      else if (!nextGuard && this.inGuard && (lRes.speed > 1.25 || rRes.speed > 1.25 || (!lNear && !rNear))) this.inGuard = false;
+      this.telemetry.state = this.inGuard ? 'GUARD' : (this.moveZ > 0.25 ? 'FORWARD' : (this.moveZ < -0.25 ? 'BACKWARD' : (this.dodgeState !== 'NONE' ? this.dodgeState : 'READY')));
+    }
+    _elbowAngleDeg(s, e, w) {
+      const ux = s.x - e.x, uy = s.y - e.y, uz = (s.z - e.z) * 0.6;
+      const vx = w.x - e.x, vy = w.y - e.y, vz = (w.z - e.z) * 0.6;
+      const mag = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz);
+      if (mag < 0.0001) return 90;
+      const cosA = Math.max(-1, Math.min(1, (ux*vx + uy*vy + uz*vz) / mag));
+      return (Math.acos(cosA) * 180) / Math.PI;
+    }
+    _analyzeHand(side, curW, midW, prevW, curE, prevE, curS, prevS, visible, dt, sens, nowMs) {
+      // Subtract shoulder movement so walking/swaying NEVER counts as a punch!
+      const relCurX = curW.x - curS.x, relCurY = curW.y - curS.y, relCurZ = curW.z - curS.z;
+      const relPrevX = prevW.x - prevS.x, relPrevY = prevW.y - prevS.y, relPrevZ = prevW.z - prevS.z;
+      const dx = relCurX - relPrevX, dy = relCurY - relPrevY, dz = relCurZ - relPrevZ;
+      const vx = dx / dt, vy = dy / dt, vz = dz / dt;
+
+      const disp2D = Math.hypot(dx, dy);
+      const speed2D = Math.hypot(vx, vy);
+      const forwardDisp = -dz;
+      const forwardVel = -vz;
+
+      // Reject single-frame tracking glitches (sudden teleport)
+      const stepJump = Math.hypot(curW.x - midW.x, curW.y - midW.y);
+      const elbowDeg = this._elbowAngleDeg(curS, curE, curW);
+      const prevElbowDeg = this._elbowAngleDeg(prevS, prevE, prevW);
+      const deltaElbow = elbowDeg - prevElbowDeg;
+
+      const wristToShoulder = Math.hypot(relCurX, relCurY);
+      const prevWristToShoulder = Math.hypot(relPrevX, relPrevY);
+      const reachGain = wristToShoulder - prevWristToShoulder;
+      const extension = Math.min(1, wristToShoulder / Math.max(0.18, this.baseline.shoulderWidth * 1.45));
+
+      const totalSpeed = Math.hypot(vx, vy, Math.max(0, forwardVel) * 0.75);
+
+      // Re-arm hand ONLY after it settles / retracts (prevents any auto-spam)
+      if (!this.armed[side]) {
+        if (nowMs > this.cooldowns[side] && (speed2D < 0.9 || elbowDeg < 118)) {
+          this.armed[side] = true;
+        }
+        return { speed: totalSpeed, extension, elbowDeg };
+      }
+
+      if (!visible || stepJump > 0.32 || nowMs <= this.cooldowns[side]) {
+        return { speed: totalSpeed, extension, elbowDeg };
+      }
+
+      // Require consistent directional motion across the mid-frame
+      const zConsistent = (curW.z - midW.z) < -0.035 && (midW.z - prevW.z) < -0.025;
+      const xConsistent = Math.sign(curW.x - midW.x) === Math.sign(midW.x - prevW.x) && Math.abs(curW.x - midW.x) > 0.035;
+      const yUpConsistent = (curW.y - midW.y) < -0.04 && (midW.y - prevW.y) < -0.025;
+
+      // Must have real arm velocity AND real displacement relative to your shoulder
+      if (totalSpeed > 1.75 / sens && (disp2D > 0.13 / sens || (forwardDisp > 0.18 / sens && zConsistent))) {
+        const power = Math.min(1.0, Math.max(0.5, (totalSpeed - 1.2) / 2.4));
+
+        // 1. UPPERCUT: fast consistent upward drive from below shoulder
+        if (yUpConsistent && vy < -1.95 / sens && dy < -0.15 / sens && prevW.y > curS.y - 0.02) {
+          this.armed[side] = false;
+          this.cooldowns[side] = nowMs + 480;
+          this.emit(side === 'left' ? 'LEFT_UPPERCUT' : 'RIGHT_UPPERCUT', { power, speed: totalSpeed, extension });
+          return { speed: totalSpeed, extension, elbowDeg };
+        }
+
+        // 2. HOOK: fast consistent horizontal arc across body
+        const crossDir = side === 'left' ? (vx > 1.85 / sens && dx > 0.15 / sens) : (vx < -1.85 / sens && dx < -0.15 / sens);
+        if (xConsistent && crossDir && Math.abs(vx) > Math.abs(vy) * 1.55) {
+          this.armed[side] = false;
+          this.cooldowns[side] = nowMs + 480;
+          this.emit(side === 'left' ? 'LEFT_HOOK' : 'RIGHT_HOOK', { power, speed: totalSpeed, extension });
+          return { speed: totalSpeed, extension, elbowDeg };
+        }
+
+        // 3. JAB / STRAIGHT: deliberate elbow straightening + forward thrust toward target
+        const elbowStraightened = (deltaElbow > 18 && elbowDeg > 122) || (reachGain > 0.08 && extension > 0.62);
+        const deliberateForward = zConsistent && forwardVel > 1.65 / sens && forwardDisp > 0.18 / sens && elbowStraightened;
+        const fastSnapOut = speed2D > 2.25 / sens && disp2D > 0.16 / sens && elbowStraightened && (curW.y < curS.y + 0.12);
+        if (deliberateForward || fastSnapOut) {
+          this.armed[side] = false;
+          this.cooldowns[side] = nowMs + 430;
+          this.emit(side === 'left' ? 'LEFT_JAB' : 'RIGHT_STRAIGHT', { power, speed: totalSpeed, extension });
+          return { speed: totalSpeed, extension, elbowDeg };
+        }
+      }
+
+      if (vz > 1.2 && nowMs - this.lastActionTime > 150 && nowMs - this.lastActionTime < 500 && this.lastAction.startsWith(side.toUpperCase())) {
+        this.emit('RETURN_TO_GUARD', { side });
+      }
+      return { speed: totalSpeed, extension, elbowDeg };
+    }
+  }
+
+  function makeCanvasTexture(w, h, drawFn) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; drawFn(c.getContext('2d'), w, h);
+    return new THREE.CanvasTexture(c);
+  }
+
+  class ArenaEnvironment {
+    constructor(scene) { this.scene = scene; this.crowdBase = []; this.build(); }
+    build() {
+      this.scene.background = new THREE.Color(0x070910);
+      this.scene.fog = new THREE.FogExp2(0x070910, 0.022);
+      this.scene.add(new THREE.HemisphereLight(0x94a3b8, 0x1e293b, 0.55));
+      const spot = new THREE.SpotLight(0xfff7ed, 2.2, 40, Math.PI / 3.4, 0.45, 1.1);
+      spot.position.set(0, 12.5, 0); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -0.0005;
+      this.scene.add(spot);
+      const r1 = new THREE.PointLight(0xe11d48, 1.35, 22); r1.position.set(-7, 6.5, -5); this.scene.add(r1);
+      const r2 = new THREE.PointLight(0x38bdf8, 1.35, 22); r2.position.set(7, 6.5, 5); this.scene.add(r2);
+
+      const canvasTex = makeCanvasTexture(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#d6d9e0'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.035)';
+        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+        for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 18; ctx.strokeRect(24, 24, w - 48, h - 48);
+        ctx.beginPath(); ctx.arc(w/2, h/2, 118, 0, Math.PI*2); ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 10; ctx.stroke();
+        ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.font = '900 44px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('REAL FIGHT', w/2, h/2);
+      });
+
+      const ringSize = 7.4;
+      const matTop = new THREE.MeshStandardMaterial({ map: canvasTex, roughness: 0.85, metalness: 0.04 });
+      const skirtMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7, metalness: 0.15 });
+      const ringBase = new THREE.Mesh(new THREE.BoxGeometry(ringSize, 0.9, ringSize), [skirtMat, skirtMat, matTop, skirtMat, skirtMat, skirtMat]);
+      ringBase.position.y = -0.45; ringBase.receiveShadow = true; this.scene.add(ringBase);
+
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x0b0e17, roughness: 0.9 }));
+      floor.rotation.x = -Math.PI / 2; floor.position.y = -0.9; floor.receiveShadow = true; this.scene.add(floor);
+
+      const half = ringSize / 2 - 0.38;
+      const postGeo = new THREE.CylinderGeometry(0.11, 0.12, 1.7, 14), padGeo = new THREE.BoxGeometry(0.24, 1.25, 0.24);
+      [[-half,-half,0xdc2626],[half,half,0x2563eb],[half,-half,0xf8fafc],[-half,half,0xf8fafc]].forEach(([x,z,col]) => {
+        const post = new THREE.Mesh(postGeo, new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.3 }));
+        post.position.set(x, 0.72, z); post.castShadow = true; this.scene.add(post);
+        const pad = new THREE.Mesh(padGeo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 }));
+        pad.position.set(x*0.94, 0.78, z*0.94); pad.rotation.y = Math.PI/4; pad.castShadow = true; this.scene.add(pad);
+      });
+
+      const ropeGeo = new THREE.CylinderGeometry(0.026, 0.026, half * 2, 10);
+      [0.36, 0.70, 1.04, 1.38].forEach((ry, idx) => {
+        const rMat = new THREE.MeshStandardMaterial({ color: [0xdc2626, 0xf8fafc, 0xf8fafc, 0x2563eb][idx], roughness: 0.65 });
+        [-half, half].forEach(z => { const r = new THREE.Mesh(ropeGeo, rMat); r.rotation.z = Math.PI/2; r.position.set(0, ry, z); this.scene.add(r); });
+        [-half, half].forEach(x => { const r = new THREE.Mesh(ropeGeo, rMat); r.rotation.x = Math.PI/2; r.position.set(x, ry, 0); this.scene.add(r); });
+      });
+
+      const truss = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.14, 8, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.35 }));
+      truss.rotation.x = Math.PI / 2; truss.position.y = 7.4; this.scene.add(truss);
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 0.25, 10), bulbMat);
+        lamp.position.set(Math.cos(a)*4.5, 7.22, Math.sin(a)*4.5); this.scene.add(lamp);
+      }
+
+      this.ledCanvas = document.createElement('canvas'); this.ledCanvas.width = 512; this.ledCanvas.height = 128;
+      this.ledCtx = this.ledCanvas.getContext('2d'); this.ledTex = new THREE.CanvasTexture(this.ledCanvas);
+      this.updateLED('REAL FIGHT', 'CHAMPIONSHIP BOXING');
+      const ledBack = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.5), new THREE.MeshBasicMaterial({ map: this.ledTex }));
+      ledBack.position.set(0, 5.2, -13.5); this.scene.add(ledBack);
+
+      const tierMat = new THREE.MeshStandardMaterial({ color: 0x111521, roughness: 0.9 });
+      for (let t = 0; t < 4; t++) {
+        const dist = 8.5 + t * 2.6, h = 0.6 + t * 1.1;
+        [-1, 1].forEach(dir => {
+          const sz = new THREE.Mesh(new THREE.BoxGeometry(28, 1.0, 2.2), tierMat); sz.position.set(0, h - 0.9, dir * dist); this.scene.add(sz);
+          const sx = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 28), tierMat); sx.position.set(dir * dist, h - 0.9, 0); this.scene.add(sx);
+        });
+      }
+
+      const geo = new THREE.CylinderGeometry(0.18, 0.24, 0.75, 7);
+      this.crowdMesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), 240);
+      const dummy = new THREE.Object3D(), col = new THREE.Color();
+      const palette = [0x334155, 0x475569, 0x7f1d1d, 0x1e3a8a, 0x3f3f46, 0x52525b, 0x78350f];
+      for (let i = 0; i < 240; i++) {
+        const tier = i % 4, side = Math.floor(i / 4) % 4, dist = 8.3 + tier * 2.6 + (Math.random() - 0.5) * 0.6;
+        const along = (Math.random() - 0.5) * 22, y = 0.1 + tier * 1.1;
+        let x = 0, z = 0;
+        if (side === 0) { x = along; z = -dist; } else if (side === 1) { x = along; z = dist; }
+        else if (side === 2) { x = -dist; z = along; } else { x = dist; z = along; }
+        dummy.position.set(x, y, z); dummy.scale.set(1, 0.85 + Math.random()*0.35, 1); dummy.updateMatrix();
+        this.crowdMesh.setMatrixAt(i, dummy.matrix); col.setHex(palette[i % palette.length]); this.crowdMesh.setColorAt(i, col);
+        this.crowdBase.push({ x, y, z, phase: Math.random() * Math.PI * 2 });
+      }
+      this.crowdMesh.instanceMatrix.needsUpdate = true;
+      if (this.crowdMesh.instanceColor) this.crowdMesh.instanceColor.needsUpdate = true;
+      this.scene.add(this.crowdMesh);
+
+      const ref = new THREE.Group();
+      const rs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.24), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })); rs.position.y = 1.18;
+      const rp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.82, 0.22), new THREE.MeshStandardMaterial({ color: 0x0f172a })); rp.position.y = 0.44;
+      const rh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), new THREE.MeshStandardMaterial({ color: 0xd9a066 })); rh.position.y = 1.66;
+      ref.add(rs, rp, rh); ref.position.set(-2.55, 0, -1.6); ref.lookAt(0, 0, 0); this.scene.add(ref);
+    }
+    updateLED(line1, line2) {
+      const ctx = this.ledCtx; ctx.fillStyle = '#090d18'; ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = '#e11d48'; ctx.fillRect(0, 0, 512, 8); ctx.fillRect(0, 120, 512, 8);
+      ctx.fillStyle = '#fff'; ctx.font = '900 42px Inter, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(line1, 256, 56);
+      ctx.fillStyle = '#f59e0b'; ctx.font = '700 22px Inter, Arial, sans-serif'; ctx.fillText(line2, 256, 98);
+      this.ledTex.needsUpdate = true;
+    }
+    update(t, excitement = 0.2) {
+      if (!this.crowdMesh || GameState.settings.graphics === 'LOW') return;
+      const dummy = new THREE.Object3D(), amp = 0.04 + excitement * 0.18;
+      const limit = Math.min(this.crowdBase.length, GameState.settings.graphics === 'MEDIUM' ? 120 : this.crowdBase.length);
+      for (let i = 0; i < limit; i++) {
+        const b = this.crowdBase[i];
+        dummy.position.set(b.x, b.y + Math.abs(Math.sin(t * (3.2 + excitement * 4) + b.phase)) * amp, b.z);
+        dummy.updateMatrix(); this.crowdMesh.setMatrixAt(i, dummy.matrix);
+      }
+      this.crowdMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  class BoxerRig {
+    constructor(opts) {
+      this.name = opts.name || 'BOXER'; this.isPlayer = !!opts.isPlayer;
+      this.root = new THREE.Group(); this.root.scale.setScalar(opts.scale || 1.0);
+      const skinMat = new THREE.MeshStandardMaterial({ color: opts.skin || 0xc68642, roughness: 0.55 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: opts.trunks || 0x2563eb, roughness: 0.5 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: opts.trim || 0xf8fafc, roughness: 0.4 });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: opts.gloves || 0x1d4ed8, roughness: 0.35, metalness: 0.15 });
+      const bootMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.65 });
+
+      this.hips = new THREE.Group(); this.hips.position.y = 0.96; this.root.add(this.hips);
+      const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.24), trunkMat); pelvis.castShadow = true; this.hips.add(pelvis);
+      const wb = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.07, 0.255), trimMat); wb.position.y = 0.09; this.hips.add(wb);
+
+      this.torso = new THREE.Group(); this.torso.position.y = 0.12; this.hips.add(this.torso);
+      const abs = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.30, 12), skinMat); abs.position.y = 0.14; abs.castShadow = true; this.torso.add(abs);
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.26), skinMat); chest.position.y = 0.42; chest.castShadow = true; this.torso.add(chest);
+
+      this.head = new THREE.Group(); this.head.position.y = 0.64; this.torso.add(this.head);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10), skinMat); neck.position.y = 0.03; this.head.add(neck);
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat); cranium.scale.set(0.92, 1.08, 0.98); cranium.position.y = 0.18; cranium.castShadow = true; this.head.add(cranium);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI*2, 0, Math.PI*0.55), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 }));
+      hair.position.set(0, 0.20, -0.01); this.head.add(hair);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      [-0.048, 0.048].forEach(ex => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), eyeMat); e.position.set(ex, 0.19, 0.13); this.head.add(e); });
+
+      const buildArm = (s) => {
+        const shoulder = new THREE.Group(); shoulder.position.set(s * 0.29, 0.54, 0); this.torso.add(shoulder);
+        shoulder.add(new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), skinMat));
+        const ua = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.30, 10), skinMat); ua.position.y = -0.15; ua.castShadow = true; shoulder.add(ua);
+        const elbow = new THREE.Group(); elbow.position.y = -0.30; shoulder.add(elbow);
+        const fa = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.27, 10), skinMat); fa.position.y = -0.13; fa.castShadow = true; elbow.add(fa);
+        const glove = new THREE.Group(); glove.position.y = -0.28; elbow.add(glove);
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.058, 0.11, 10), trimMat); cuff.position.y = 0.02; glove.add(cuff);
+        const mitt = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), gloveMat); mitt.scale.set(0.95, 1.15, 1.05); mitt.position.y = -0.07; mitt.castShadow = true; glove.add(mitt);
+        return { shoulder, elbow, glove };
+      };
+      // Character faces +Z: anatomical LEFT is +X, anatomical RIGHT is -X
+      this.leftArm = buildArm(1); this.rightArm = buildArm(-1);
+
+      const buildLeg = (s) => {
+        const hip = new THREE.Group(); hip.position.set(s * 0.13, -0.06, 0); this.hips.add(hip);
+        const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.105, 0.30, 10), trunkMat); sl.position.y = -0.15; hip.add(sl);
+        const th = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.38, 10), skinMat); th.position.y = -0.26; th.castShadow = true; hip.add(th);
+        const knee = new THREE.Group(); knee.position.y = -0.44; hip.add(knee);
+        const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.052, 0.40, 10), skinMat); sh.position.y = -0.20; knee.add(sh);
+        const bt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.24), bootMat); bt.position.set(0, -0.40, 0.04); knee.add(bt);
+        return { hip, knee };
+      };
+      this.leftLeg = buildLeg(1); this.rightLeg = buildLeg(-1);
+
+      this.anim = { state: 'IDLE', timer: 0, duration: 0.35, impactFired: false, power: 0.8 };
+      this.guarding = false; this.hp = opts.hp || 100; this.maxHp = opts.hp || 100; this.stamina = 100; this.knockdowns = 0;
+    }
+    setAction(state, duration = 0.32, power = 0.8) { this.anim = { state, timer: 0, duration, impactFired: false, power }; }
+    getWorldHitZones() {
+      const head = new THREE.Vector3(), torso = new THREE.Vector3();
+      this.head.getWorldPosition(head); head.y += 0.16;
+      this.torso.getWorldPosition(torso); torso.y += 0.32;
+      return { head, torso };
+    }
+    updateAnimation(dt, nowSec) {
+      this.anim.timer += dt; const a = this.anim, p = Math.min(1, a.timer / Math.max(0.05, a.duration));
+      const c = Math.sin(p * Math.PI);
+      const bob = Math.sin(nowSec * 3.6 + (this.isPlayer ? 0 : 1.7)) * 0.03;
+      let hipsY = 0.96 + bob, hipsRx = 0, hipsRz = 0;
+      let torsoRy = this.isPlayer ? -0.18 : 0.18, torsoRx = 0.08, torsoRz = 0;
+      let headRx = -0.05, headRy = -torsoRy * 0.6;
+      // Anatomical Left (+X) and Right (-X) guard-ready poses
+      let lsRx = -0.95, lsRy = -0.25, lsRz = -0.18, leRx = -1.65;
+      let rsRx = -1.02, rsRy = 0.28, rsRz = 0.18, reRx = -1.75;
+
+      // Live 1:1 webcam arm & torso mirroring for player when idle/ready
+      if (this.isPlayer && this.livePose && a.state === 'IDLE') {
+        const lp = this.livePose;
+        // Left hand height relative to shoulder -> lift/lower left shoulder & elbow
+        const lLift = Math.max(-0.5, Math.min(1.4, (lp.lShoulder.y - lp.lWrist.y) * 2.8 + 0.55));
+        const rLift = Math.max(-0.5, Math.min(1.4, (lp.rShoulder.y - lp.rWrist.y) * 2.8 + 0.55));
+        const lOut = Math.max(-0.7, Math.min(0.7, (lp.lShoulder.x - lp.lWrist.x) * 2.4));
+        const rOut = Math.max(-0.7, Math.min(0.7, (lp.rWrist.x - lp.rShoulder.x) * 2.4));
+        const lFwd = Math.max(0, Math.min(1, -lp.lWrist.z * 2.2));
+        const rFwd = Math.max(0, Math.min(1, -lp.rWrist.z * 2.2));
+
+        lsRx = -0.25 - lLift * 1.15 - lFwd * 0.35;
+        lsRz = -0.12 - lOut * 0.85;
+        lsRy = -0.18 + lOut * 0.35;
+        leRx = -1.85 + lFwd * 1.15 + Math.max(0, lLift - 0.8) * 0.45;
+
+        rsRx = -0.25 - rLift * 1.15 - rFwd * 0.35;
+        rsRz = 0.12 + rOut * 0.85;
+        rsRy = 0.18 - rOut * 0.35;
+        reRx = -1.85 + rFwd * 1.15 + Math.max(0, rLift - 0.8) * 0.45;
+
+        torsoRz = -(lp.moveX || 0) * 0.32;
+        torsoRx = 0.08 + (lp.moveZ || 0) * 0.24;
+      } else if (this.guarding) {
+        lsRx = -1.35; lsRy = -0.45; leRx = -2.05;
+        rsRx = -1.35; rsRy = 0.45; reRx = -2.05;
+        torsoRx = 0.16;
+      }
+
+      switch (a.state) {
+        case 'LEFT_JAB': lsRx = -1.55*c + lsRx*(1-c); lsRy = -0.05*c + lsRy*(1-c); leRx = -0.12*c + leRx*(1-c); torsoRy -= 0.48*c; torsoRx += 0.14*c; break;
+        case 'RIGHT_STRAIGHT': rsRx = -1.58*c + rsRx*(1-c); rsRy = 0.05*c + rsRy*(1-c); reRx = -0.10*c + reRx*(1-c); torsoRy += 0.62*c; torsoRx += 0.18*c; break;
+        case 'LEFT_HOOK': lsRx = -1.35*c + lsRx*(1-c); lsRy = 0.75*c + lsRy*(1-c); lsRz = -0.95*c + lsRz*(1-c); leRx = -1.35*c + leRx*(1-c); torsoRy -= 0.72*c; break;
+        case 'RIGHT_HOOK': rsRx = -1.35*c + rsRx*(1-c); rsRy = -0.75*c + rsRy*(1-c); rsRz = 0.95*c + rsRz*(1-c); reRx = -1.35*c + reRx*(1-c); torsoRy += 0.72*c; break;
+        case 'LEFT_UPPERCUT': lsRx = -1.85*c + (-0.4)*(1-c); leRx = -1.15; torsoRy -= 0.45*c; torsoRx = -0.12*c + 0.2*(1-c); hipsY += 0.08*c; break;
+        case 'RIGHT_UPPERCUT': rsRx = -1.85*c + (-0.4)*(1-c); reRx = -1.15; torsoRy += 0.45*c; torsoRx = -0.12*c + 0.2*(1-c); hipsY += 0.08*c; break;
+        case 'BODY_PUNCH': rsRx = -1.12*c + rsRx*(1-c); reRx = -0.35*c + reRx*(1-c); torsoRx = 0.34*c; hipsY -= 0.10*c; break;
+        case 'HEAD_HIT': headRx = -0.58*c; torsoRx = -0.28*c; break;
+        case 'BODY_HIT': torsoRx = 0.46*c; hipsY -= 0.14*c; break;
+        case 'BLOCK': lsRx = -1.42; lsRy = -0.52; leRx = -2.1; rsRx = -1.42; rsRy = 0.52; reRx = -2.1; break;
+        case 'DODGE_LEFT': torsoRz = -0.42*c; hipsY -= 0.12*c; break;
+        case 'DODGE_RIGHT': torsoRz = 0.42*c; hipsY -= 0.12*c; break;
+        case 'PULL_BACK': torsoRx = -0.38*c; break;
+        case 'STAGGER': torsoRz = Math.sin(p*Math.PI*3)*0.25; torsoRx = -0.22*(1-p); lsRx = -0.5; rsRx = -0.5; break;
+        case 'KNOCKDOWN': case 'KNOCKOUT': hipsY = 0.96 - 0.76*Math.min(1, p*1.4); hipsRx = -1.45*Math.min(1, p*1.4); lsRx = -0.2; leRx = -0.2; rsRx = -0.2; reRx = -0.2; break;
+        case 'VICTORY': lsRx = -2.85; lsRz = -0.35; leRx = -0.25; rsRx = -2.85; rsRz = 0.35; reRx = -0.25; hipsY = 0.96 + Math.abs(Math.sin(nowSec*5))*0.1; break;
+        case 'DEFEAT': hipsY = 0.86; torsoRx = 0.38; headRx = 0.35; lsRx = -0.35; leRx = -0.4; rsRx = -0.35; reRx = -0.4; break;
+      }
+
+      const b = Math.min(1, dt * 18);
+      this.hips.position.y += (hipsY - this.hips.position.y) * b;
+      this.hips.rotation.x += (hipsRx - this.hips.rotation.x) * b;
+      this.hips.rotation.z += (hipsRz - this.hips.rotation.z) * b;
+      this.torso.rotation.x += (torsoRx - this.torso.rotation.x) * b;
+      this.torso.rotation.y += (torsoRy - this.torso.rotation.y) * b;
+      this.torso.rotation.z += (torsoRz - this.torso.rotation.z) * b;
+      this.head.rotation.x += (headRx - this.head.rotation.x) * b;
+      this.head.rotation.y += (headRy - this.head.rotation.y) * b;
+      this.leftArm.shoulder.rotation.x += (lsRx - this.leftArm.shoulder.rotation.x) * b;
+      this.leftArm.shoulder.rotation.y += (lsRy - this.leftArm.shoulder.rotation.y) * b;
+      this.leftArm.shoulder.rotation.z += (lsRz - this.leftArm.shoulder.rotation.z) * b;
+      this.leftArm.elbow.rotation.x += (leRx - this.leftArm.elbow.rotation.x) * b;
+      this.rightArm.shoulder.rotation.x += (rsRx - this.rightArm.shoulder.rotation.x) * b;
+      this.rightArm.shoulder.rotation.y += (rsRy - this.rightArm.shoulder.rotation.y) * b;
+      this.rightArm.shoulder.rotation.z += (rsRz - this.rightArm.shoulder.rotation.z) * b;
+      this.rightArm.elbow.rotation.x += (reRx - this.rightArm.elbow.rotation.x) * b;
+      this.leftLeg.hip.rotation.x = -0.14; this.leftLeg.knee.rotation.x = 0.26;
+      this.rightLeg.hip.rotation.x = 0.16; this.rightLeg.knee.rotation.x = 0.22;
+
+      if (p >= 1 && !['IDLE', 'KNOCKDOWN', 'KNOCKOUT', 'VICTORY', 'DEFEAT'].includes(a.state)) { a.state = 'IDLE'; a.timer = 0; }
+    }
+  }
+
+  const PUNCH_DATA = {
+    LEFT_JAB:       { baseDmg: 7.5,  stamina: 6,  dur: 0.26, range: 1.85, zone: 'HEAD',  pan: -0.35, stagger: 0.15 },
+    RIGHT_STRAIGHT: { baseDmg: 12.5, stamina: 10, dur: 0.32, range: 1.92, zone: 'HEAD',  pan: 0.35,  stagger: 0.30 },
+    LEFT_HOOK:      { baseDmg: 14.5, stamina: 12, dur: 0.34, range: 1.72, zone: 'HEAD',  pan: -0.5,  stagger: 0.42 },
+    RIGHT_HOOK:     { baseDmg: 15.5, stamina: 13, dur: 0.35, range: 1.72, zone: 'HEAD',  pan: 0.5,   stagger: 0.45 },
+    LEFT_UPPERCUT:  { baseDmg: 16.0, stamina: 14, dur: 0.36, range: 1.68, zone: 'HEAD',  pan: -0.25, stagger: 0.52 },
+    RIGHT_UPPERCUT: { baseDmg: 17.5, stamina: 15, dur: 0.37, range: 1.68, zone: 'HEAD',  pan: 0.25,  stagger: 0.56 },
+    BODY_PUNCH:     { baseDmg: 11.0, stamina: 10, dur: 0.32, range: 1.78, zone: 'TORSO', pan: 0.2,   stagger: 0.25 }
+  };
+
+  class ImpactParticles {
+    constructor(scene) { this.particles = []; this.geo = new THREE.SphereGeometry(0.025, 6, 6); this.scene = scene; }
+    spawn(pos, color = 0xfef08a, count = 12) {
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(this.geo, mat); m.position.copy(pos);
+        const vel = new THREE.Vector3((Math.random()-0.5)*3.8, Math.random()*2.6+0.5, (Math.random()-0.5)*3.8);
+        this.scene.add(m); this.particles.push({ m, vel, life: 0.32 + Math.random()*0.22 });
+      }
+    }
+    update(dt) {
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i]; p.life -= dt; p.vel.y -= 9.5 * dt;
+        p.m.position.addScaledVector(p.vel, dt); p.m.scale.setScalar(Math.max(0.01, p.life * 2.5));
+        if (p.life <= 0) { this.scene.remove(p.m); this.particles.splice(i, 1); }
+      }
+    }
+  }
+
+  class OpponentAI {
+    constructor(rig, combat) {
+      this.rig = rig; this.combat = combat; this.state = 'IDLE';
+      this.stateTimer = 0; this.decisionCooldown = 0.6; this.comboQueue = []; this.playerHistory = []; this.strafeDir = 1;
+    }
+    recordPlayerAction(a) { this.playerHistory.push(a); if (this.playerHistory.length > 10) this.playerHistory.shift(); }
+    getDifficultyParams() {
+      const d = GameState.settings.difficulty;
+      if (d === 'EASY') return { blockChance: 0.24, dodgeChance: 0.12, comboChance: 0.18, atkRate: 1.35, dmgMult: 0.72 };
+      if (d === 'HARD') return { blockChance: 0.54, dodgeChance: 0.32, comboChance: 0.55, atkRate: 0.72, dmgMult: 1.18 };
+      return { blockChance: 0.38, dodgeChance: 0.22, comboChance: 0.35, atkRate: 0.98, dmgMult: 0.95 };
+    }
+    transition(next, dur = 0.5) { this.state = next; this.stateTimer = dur; this.rig.guarding = (next === 'GUARD'); }
+    update(dt, playerRig) {
+      if (this.state === 'DEFEATED') return;
+      const dx = playerRig.root.position.x - this.rig.root.position.x, dz = playerRig.root.position.z - this.rig.root.position.z;
+      const dist = Math.hypot(dx, dz), nx = dist > 0.01 ? dx / dist : 0, nz = dist > 0.01 ? dz / dist : 1;
+
+      if (GameState.mode === 'TRAINING') {
+        this.state = 'IDLE'; this.rig.guarding = false;
+        if (dist > 1.65) { this.rig.root.position.x += nx * dt * 1.4; this.rig.root.position.z += nz * dt * 1.4; }
+        this.rig.root.lookAt(playerRig.root.position.x, 0, playerRig.root.position.z); return;
+      }
+
+      this.stateTimer -= dt; this.decisionCooldown -= dt;
+      if (!['KNOCKDOWN', 'DEFEATED'].includes(this.state)) this.rig.root.lookAt(playerRig.root.position.x, 0, playerRig.root.position.z);
+      const cfg = this.getDifficultyParams();
+
+      if (this.state === 'KNOCKDOWN') {
+        if (this.stateTimer <= 0) {
+          if (this.rig.knockdowns >= 3 || this.rig.hp <= 0) { this.transition('DEFEATED', 99); this.rig.setAction('KNOCKOUT', 1.2); this.combat.onOpponentKO(); }
+          else { this.rig.hp = Math.max(24, this.rig.maxHp * 0.34); this.rig.stamina = 65; this.transition('RECOVERY', 1.1); this.rig.setAction('IDLE', 0.5); this.combat.showBanner('OPPONENT RISES!', 'KEEP THE PRESSURE ON', 1300); }
+        }
+        return;
+      }
+      if (this.state === 'STAGGER' || this.state === 'RECOVERY') { if (this.stateTimer <= 0) this.transition('GUARD', 0.65); return; }
+      if (this.state === 'DODGE') {
+        this.rig.root.position.x += -nz * this.strafeDir * dt * 1.8;
+        if (this.stateTimer <= 0) {
+          if (Math.random() < 0.65 && dist < 1.95) { this.transition('COUNTER_ATTACK', 0.4); this._executePunch('RIGHT_HOOK', cfg.dmgMult * 1.1); }
+          else this.transition('MAINTAIN_DISTANCE', 0.5);
+        }
+        return;
+      }
+      if (this.state === 'COMBINATION_ATTACK') {
+        if (this.stateTimer <= 0 && this.comboQueue.length > 0) { this._executePunch(this.comboQueue.shift(), cfg.dmgMult); this.stateTimer = 0.36; }
+        else if (this.stateTimer <= 0) this.transition('GUARD', 0.55);
+        return;
+      }
+      if (this.state === 'ATTACK' || this.state === 'COUNTER_ATTACK') { if (this.stateTimer <= 0) this.transition('MAINTAIN_DISTANCE', 0.55); return; }
+
+      const moveSpeed = 1.55 * (this.rig.stamina < 20 ? 0.6 : 1.0);
+      if (dist > 1.72) { this.state = 'APPROACH'; this.rig.root.position.x += nx * moveSpeed * dt; this.rig.root.position.z += nz * moveSpeed * dt; }
+      else if (dist < 1.28) { this.rig.root.position.x -= nx * moveSpeed * 0.8 * dt; this.rig.root.position.z -= nz * moveSpeed * 0.8 * dt; }
+      else { this.rig.root.position.x += -nz * this.strafeDir * 0.65 * dt; this.rig.root.position.z += nx * this.strafeDir * 0.65 * dt; if (Math.random() < 0.01) this.strafeDir *= -1; }
+
+      if (this.decisionCooldown <= 0 && dist < 2.05 && this.rig.stamina > 18) {
+        this.decisionCooldown = cfg.atkRate * (0.75 + Math.random() * 0.5);
+        const recentJabs = this.playerHistory.filter(a => a === 'LEFT_JAB').length;
+        if (recentJabs >= 4 && Math.random() < cfg.dodgeChance + 0.18) {
+          this.strafeDir = Math.random() < 0.5 ? -1 : 1;
+          this.rig.setAction(this.strafeDir > 0 ? 'DODGE_RIGHT' : 'DODGE_LEFT', 0.42); this.transition('DODGE', 0.42); return;
+        }
+        if (this.rig.stamina < 30 && Math.random() < 0.7) { this.transition('GUARD', 0.9); return; }
+        const r = Math.random();
+        if (r < cfg.comboChance) {
+          this.comboQueue = playerRig.guarding ? ['BODY_PUNCH', 'LEFT_HOOK', 'RIGHT_UPPERCUT'] : ['LEFT_JAB', 'RIGHT_STRAIGHT', 'LEFT_HOOK'];
+          this.transition('COMBINATION_ATTACK', 0.05);
+        } else if (r < 0.78) {
+          const pool = playerRig.guarding ? ['BODY_PUNCH', 'LEFT_HOOK', 'RIGHT_UPPERCUT'] : ['LEFT_JAB', 'RIGHT_STRAIGHT', 'LEFT_HOOK', 'RIGHT_HOOK', 'RIGHT_UPPERCUT'];
+          this.transition('ATTACK', 0.45); this._executePunch(pool[Math.floor(Math.random() * pool.length)], cfg.dmgMult);
+        } else this.transition('GUARD', 0.75);
+      }
+    }
+    _executePunch(type, dmgMult) {
+      const info = PUNCH_DATA[type] || PUNCH_DATA.LEFT_JAB;
+      this.rig.stamina = Math.max(0, this.rig.stamina - info.stamina * 0.85);
+      this.rig.setAction(type, info.dur * 1.15, 0.82 * dmgMult);
+      this.combat.audio.playWhoosh(-info.pan, 0.75);
+    }
+    evaluateIncomingPunch(punchType) {
+      if (['KNOCKDOWN', 'DEFEATED'].includes(this.state)) return 'DOWN';
+      if (GameState.mode === 'TRAINING' || this.state === 'STAGGER') return 'HIT';
+      const cfg = this.getDifficultyParams();
+      if (this.rig.guarding && punchType !== 'BODY_PUNCH') return 'BLOCKED';
+      const r = Math.random();
+      if (r < cfg.dodgeChance * 0.65) { this.rig.setAction(Math.random() < 0.5 ? 'DODGE_LEFT' : 'DODGE_RIGHT', 0.36); this.transition('DODGE', 0.36); return 'DODGED'; }
+      if (r < cfg.dodgeChance * 0.65 + cfg.blockChance * 0.6) { this.rig.setAction('BLOCK', 0.28); return 'BLOCKED'; }
+      return 'HIT';
+    }
+  }
+
+  class RealFightGame {
+    constructor() {
+      this.perf = new PerformanceMonitor(); this.audio = new AudioManager();
+      this.webcam = new WebcamManager(document.getElementById('webcam-video'));
+      this.vision = new VisionEngine(); this.punchEngine = new PunchRecognitionEngine();
+      this.calStep = 1; this.calDrills = { raiseBoth: false, jab: false, straight: false, hook: false };
+      this.lastVisionRun = 0; this.lastFrameTime = performance.now(); this.crowdExcitement = 0.15;
+      this._initThree(); this._bindUI(); this._bindKeyboardFallback(); this._bindPunchEvents();
+      this.vision.initMediaPipe();
+      this._checkAutoResumeCalibration();
+      this._loop(performance.now());
+    }
+    _setResumeMarker(mode) {
+      const m = mode || 'QUICK_FIGHT';
+      const payload = JSON.stringify({ mode: m, ts: Date.now() });
+      try { localStorage.setItem('realfight_resume_cal', payload); } catch (e) {}
+      try { sessionStorage.setItem('realfight_resume_cal', payload); } catch (e) {}
+      try { window.name = 'RF_CAL:' + m + ':' + Date.now(); } catch (e) {}
+      try { window.location.hash = 'cal:' + m; } catch (e) {}
+    }
+    _clearResumeMarker() {
+      try { localStorage.removeItem('realfight_resume_cal'); } catch (e) {}
+      try { sessionStorage.removeItem('realfight_resume_cal'); } catch (e) {}
+      try { if (window.name && window.name.startsWith('RF_CAL:')) window.name = ''; } catch (e) {}
+      try { if (window.location.hash.startsWith('#cal:')) history.replaceState(null, '', window.location.pathname); } catch (e) {}
+    }
+    _consumeResumeMarker() {
+      const now = Date.now();
+      const parseStore = (raw) => {
+        if (!raw) return null;
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && obj.mode && (!obj.ts || now - obj.ts < 30000)) return obj.mode;
+        } catch (e) { return raw; }
+        return null;
+      };
+      let pending = null;
+      try { pending = parseStore(localStorage.getItem('realfight_resume_cal')); localStorage.removeItem('realfight_resume_cal'); } catch (e) {}
+      if (!pending) { try { pending = parseStore(sessionStorage.getItem('realfight_resume_cal')); sessionStorage.removeItem('realfight_resume_cal'); } catch (e) {} }
+      if (!pending) {
+        try {
+          if (window.name && window.name.startsWith('RF_CAL:')) {
+            const parts = window.name.split(':');
+            const ts = parseInt(parts[2] || '0', 10);
+            if (!ts || now - ts < 30000) pending = parts[1] || 'QUICK_FIGHT';
+            window.name = '';
+          }
+        } catch (e) {}
+      }
+      if (!pending && window.location.hash && window.location.hash.startsWith('#cal:')) {
+        pending = window.location.hash.slice(5) || 'QUICK_FIGHT';
+        try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+      }
+      return pending;
+    }
+    async _checkAutoResumeCalibration() {
+      const pending = this._consumeResumeMarker();
+      if (pending) {
+        GameState.pendingMode = pending;
+        this.openCalibration(true);
+        return;
+      }
+      // Proactively try starting the webcam right on load so if permission was just granted (after a reload),
+      // the camera is immediately live without requiring any second click.
+      const ok = await this.webcam.start(GameState.settings.cameraId);
+      if (ok) {
+        this._updateMenuStatus();
+        if (GameState.screen === 'CALIBRATION') {
+          document.getElementById('btn-enable-cam').style.display = 'none';
+          document.getElementById('perm-help').style.display = 'none';
+          this._renderCalibrationUI();
+        }
+      }
+    }
+    _initThree() {
+      const canvas = document.getElementById('three-canvas');
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12;
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 100);
+      this.arena = new ArenaEnvironment(this.scene); this.particles = new ImpactParticles(this.scene);
+      this._spawnFighters(0); this._applyGraphicsSettings();
+      window.addEventListener('resize', () => this._onResize());
+    }
+    _spawnFighters(idx = 0) {
+      if (this.player) this.scene.remove(this.player.root);
+      if (this.opponent) this.scene.remove(this.opponent.root);
+      const spec = OPPONENT_ROSTER[idx % OPPONENT_ROSTER.length];
+      this.player = new BoxerRig({ name: 'YOU (CHALLENGER)', isPlayer: true, trunks: 0x1d4ed8, trim: 0xf8fafc, skin: 0xc68642, gloves: 0x2563eb, hp: 100 });
+      this.player.root.position.set(0, 0, 1.05); this.player.root.rotation.y = Math.PI;
+      this.opponent = new BoxerRig({ ...spec, isPlayer: false });
+      this.opponent.root.position.set(0, 0, -0.68);
+      this.scene.add(this.player.root); this.scene.add(this.opponent.root);
+      this.ai = new OpponentAI(this.opponent, this);
+      document.getElementById('hud-o-name').textContent = spec.name;
+      this.arena.updateLED(spec.name.split(' ')[0] + ' VS YOU', GameState.mode.replace('_', ' '));
+    }
+    _applyGraphicsSettings() {
+      const g = GameState.settings.graphics, dpr = window.devicePixelRatio || 1;
+      this.renderer.setPixelRatio(Math.min(g === 'LOW' ? 1 : g === 'MEDIUM' ? 1.25 : g === 'HIGH' ? 1.75 : 2, dpr));
+      this.renderer.shadowMap.enabled = (g !== 'LOW'); this._onResize();
+    }
+    _onResize() {
+      this.camera.aspect = window.innerWidth / window.innerHeight; this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    }
+    _showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById('hud-layer').classList.remove('active');
+      document.getElementById('overlay-modal').classList.remove('active');
+      if (id === 'PLAYING') { GameState.screen = 'PLAYING'; document.getElementById('hud-layer').classList.add('active'); }
+      else { GameState.screen = id; const el = document.getElementById('screen-' + id.toLowerCase()); if (el) el.classList.add('active'); }
+    }
+    showBanner(main, sub = '', duration = 1400) {
+      const b = document.getElementById('center-banner');
+      document.getElementById('center-banner-main').textContent = main;
+      document.getElementById('center-banner-sub').textContent = sub;
+      b.classList.add('show'); clearTimeout(this._bannerTimer);
+      this._bannerTimer = setTimeout(() => b.classList.remove('show'), duration);
+    }
+    _bindUI() {
+      const startMode = (mode) => {
+        this.audio.init(); GameState.pendingMode = mode;
+        if (!GameState.calibrated && !GameState.keyboardFallbackEnabled) this.openCalibration();
+        else this.startMatch(mode);
+      };
+      document.getElementById('btn-play').addEventListener('click', () => startMode('QUICK_FIGHT'));
+      document.getElementById('btn-training').addEventListener('click', () => startMode('TRAINING'));
+      document.getElementById('btn-quick').addEventListener('click', () => startMode('QUICK_FIGHT'));
+      document.getElementById('btn-survival').addEventListener('click', () => { GameState.survivalStreak = 0; startMode('SURVIVAL'); });
+      document.getElementById('btn-championship').addEventListener('click', () => startMode('CHAMPIONSHIP'));
+      document.getElementById('btn-calibrate-menu').addEventListener('click', () => { this.audio.init(); this.openCalibration(); });
+      document.getElementById('btn-settings').addEventListener('click', () => { this.audio.init(); this._syncSettingsUI(); this._showScreen('SETTINGS'); });
+      document.getElementById('btn-settings-close').addEventListener('click', () => this._showScreen('MENU'));
+      document.getElementById('btn-settings-recal').addEventListener('click', () => this.openCalibration());
+      document.getElementById('btn-settings-save').addEventListener('click', () => {
+        Object.assign(GameState.settings, {
+          cameraId: document.getElementById('set-camera').value,
+          difficulty: document.getElementById('set-difficulty').value,
+          graphics: document.getElementById('set-graphics').value,
+          camView: document.getElementById('set-camview').value,
+          punchSensitivity: parseFloat(document.getElementById('set-punch-sens').value),
+          smoothing: parseFloat(document.getElementById('set-cam-sens').value),
+          confidenceThreshold: parseFloat(document.getElementById('set-det-conf').value),
+          volume: parseFloat(document.getElementById('set-volume').value)
+        });
+        saveSettings(); this.audio.setVolume(GameState.settings.volume); this._applyGraphicsSettings();
+        showToast('Settings saved.'); this._showScreen('MENU');
+      });
+      [['set-punch-sens','val-punch-sens',v=>v.toFixed(2)+'x'],['set-cam-sens','val-cam-sens',v=>v.toFixed(2)],
+       ['set-det-conf','val-det-conf',v=>Math.round(v*100)+'%'],['set-volume','val-volume',v=>Math.round(v*100)+'%']].forEach(([id,lid,fmt]) => {
+        document.getElementById(id).addEventListener('input', e => document.getElementById(lid).textContent = fmt(parseFloat(e.target.value)));
+      });
+      document.getElementById('btn-controls').addEventListener('click', () => this._showScreen('CONTROLS'));
+      document.getElementById('btn-controls-close').addEventListener('click', () => this._showScreen('MENU'));
+      document.getElementById('btn-enable-cam').addEventListener('click', async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (this._startingCam) return;
+        this._startingCam = true;
+        const btn = document.getElementById('btn-enable-cam');
+        btn.disabled = true;
+        btn.innerHTML = '<span>STARTING WEBCAM...</span><span class="btn-tag">WAIT</span>';
+        this._setResumeMarker(GameState.pendingMode);
+        this.audio.init();
+        const ok = await this.webcam.start(GameState.settings.cameraId);
+        this._startingCam = false;
+        btn.disabled = false;
+        btn.innerHTML = '<span>ENABLE WEBCAM</span><span class="btn-tag">START</span>';
+        this._clearResumeMarker();
+        document.getElementById('perm-help').style.display = ok ? 'none' : 'block';
+        if (ok) {
+          btn.style.display = 'none';
+          this._renderCalibrationUI();
+          this._updateMenuStatus();
+          showToast('Webcam live! Stand in the guide.');
+        } else {
+          showToast(this.webcam.error || 'Webcam permission denied.');
+        }
+      });
+      document.getElementById('btn-cal-next').addEventListener('click', () => {
+        if (this.calStep < 3) { this.punchEngine.calibrateBaseline(this.vision.smoothed); this.calStep++; }
+        else if (this.calStep === 3) this.calStep = 4;
+        else { GameState.calibrated = true; this._updateMenuStatus(); this.startMatch(GameState.pendingMode); return; }
+        this._renderCalibrationUI();
+      });
+      document.getElementById('btn-cal-skip').addEventListener('click', () => {
+        if (this.webcam.active) { this.punchEngine.calibrateBaseline(this.vision.smoothed); this.calStep = 4; this._renderCalibrationUI(); }
+        else showToast('Enable webcam first, or choose Keyboard Debug.');
+      });
+      document.getElementById('btn-cal-kb-fallback').addEventListener('click', () => {
+        this.audio.init(); GameState.keyboardFallbackEnabled = true; this._updateMenuStatus();
+        showToast('Keyboard debug mode active (Q/E/A/D/Z/C/Space/Arrows).'); this.startMatch(GameState.pendingMode);
+      });
+      document.getElementById('btn-cal-back').addEventListener('click', () => this._showScreen('MENU'));
+      document.getElementById('btn-hud-diag').addEventListener('click', () => this.toggleDiagnostics());
+      document.getElementById('btn-hud-camview').addEventListener('click', () => {
+        GameState.settings.camView = GameState.settings.camView === 'SHOULDER' ? 'FIRST_PERSON' : 'SHOULDER';
+        showToast('Camera: ' + (GameState.settings.camView === 'SHOULDER' ? 'Over-Shoulder 3D' : 'First-Person'));
+      });
+      document.getElementById('btn-hud-recal').addEventListener('click', () => { GameState.matchActive = false; this.openCalibration(); });
+      document.getElementById('btn-hud-pause').addEventListener('click', () => this.togglePause());
+      document.getElementById('btn-res-resume').addEventListener('click', () => this.togglePause());
+      document.getElementById('btn-res-primary').addEventListener('click', () => this.startMatch(GameState.mode));
+      document.getElementById('btn-res-menu').addEventListener('click', () => { GameState.matchActive = false; GameState.paused = false; this._showScreen('MENU'); });
+    }
+    _syncSettingsUI() {
+      const s = GameState.settings;
+      document.getElementById('set-difficulty').value = s.difficulty; document.getElementById('set-graphics').value = s.graphics;
+      document.getElementById('set-camview').value = s.camView; document.getElementById('set-punch-sens').value = s.punchSensitivity;
+      document.getElementById('set-cam-sens').value = s.smoothing; document.getElementById('set-det-conf').value = s.confidenceThreshold;
+      document.getElementById('set-volume').value = s.volume;
+    }
+    _updateMenuStatus() {
+      const dot = document.getElementById('menu-cam-dot'), txt = document.getElementById('menu-cam-status');
+      if (GameState.calibrated && this.webcam.active) { dot.className = 'dot ok'; txt.textContent = 'Webcam Calibrated & Live'; }
+      else if (this.webcam.active) { dot.className = 'dot ok'; txt.textContent = 'Webcam Live — Ready to Calibrate'; }
+      else if (GameState.keyboardFallbackEnabled) { dot.className = 'dot warn'; txt.textContent = 'Keyboard Debug Active'; }
+      else { dot.className = 'dot warn'; txt.textContent = 'Webcam Not Calibrated'; }
+      document.getElementById('menu-champ-status').textContent = `Championship: Bout ${Math.min(4, GameState.championshipBout + 1)}/4`;
+    }
+    async openCalibration(autoStart = true) {
+      this.calStep = 1; this.calDrills = { raiseBoth: false, jab: false, straight: false, hook: false };
+      const btn = document.getElementById('btn-enable-cam');
+      btn.style.display = this.webcam.active ? 'none' : 'flex';
+      document.getElementById('perm-help').style.display = 'none';
+      this._showScreen('CALIBRATION');
+      this._renderCalibrationUI();
+
+      if (autoStart && !this.webcam.active && !this._startingCam) {
+        this._startingCam = true;
+        btn.disabled = true;
+        btn.innerHTML = '<span>STARTING WEBCAM...</span><span class="btn-tag">WAIT</span>';
+        this._setResumeMarker(GameState.pendingMode);
+        const ok = await this.webcam.start(GameState.settings.cameraId);
+        this._startingCam = false;
+        btn.disabled = false;
+        btn.innerHTML = '<span>ENABLE WEBCAM</span><span class="btn-tag">START</span>';
+        this._clearResumeMarker();
+        document.getElementById('perm-help').style.display = ok ? 'none' : 'block';
+        if (ok) {
+          btn.style.display = 'none';
+          this._renderCalibrationUI();
+          this._updateMenuStatus();
+          showToast('Webcam live! Stand in the guide.');
+        }
+      }
+    }
+    _renderCalibrationUI() {
+      const step = this.calStep;
+      for (let i = 1; i <= 4; i++) document.getElementById('seg-' + i).className = 'step-seg' + (i < step ? ' done' : (i === step ? ' active' : ''));
+      const pill = document.getElementById('cal-step-pill'), head = document.getElementById('cal-heading'),
+            desc = document.getElementById('cal-desc'), list = document.getElementById('cal-checklist'), nextBtn = document.getElementById('btn-cal-next');
+      if (step === 1) {
+        pill.textContent = 'STEP 1 OF 4 — CAMERA POSITIONING'; head.textContent = 'Step 1: Camera Positioning';
+        desc.textContent = 'Position yourself inside the dashed silhouette so your head, shoulders, and both hands are clearly visible.';
+        list.innerHTML = `<div class="check-item"><span>Webcam Feed Active</span><span>${this.webcam.active?'OK':'WAITING'}</span></div>
+          <div id="chk-body" class="check-item"><span>Upper Body Framed</span><span>CHECKING</span></div>
+          <div id="chk-hands" class="check-item"><span>Both Hands Visible</span><span>CHECKING</span></div>`;
+        nextBtn.innerHTML = '<span>CAPTURE STANCE</span><span class="btn-tag">STEP 2</span>'; nextBtn.disabled = !this.webcam.active;
+      } else if (step === 2) {
+        pill.textContent = 'STEP 2 OF 4 — BODY DETECTION'; head.textContent = 'Step 2: Neutral Boxing Stance';
+        desc.textContent = 'Hold your fists up near your chin in your natural fighting stance to lock in your guard baseline.';
+        list.innerHTML = `<div class="check-item done"><span>Shoulders &amp; Elbows Locked</span><span>OK</span></div>
+          <div class="check-item done"><span>Left &amp; Right Wrists Identified</span><span>OK</span></div>
+          <div class="check-item active"><span>Hold Guard Stance</span><span>READY</span></div>`;
+        nextBtn.innerHTML = '<span>CALIBRATE PUNCHES</span><span class="btn-tag">STEP 3</span>'; nextBtn.disabled = false;
+      } else if (step === 3) {
+        pill.textContent = 'STEP 3 OF 4 — HAND CALIBRATION'; head.textContent = 'Step 3: Punch Drill';
+        desc.textContent = 'Perform each movement to verify live detection, or click Continue when ready.';
+        const d = this.calDrills, it = (ok, l) => `<div class="check-item ${ok?'done':''}"><span>${l}</span><span>${ok?'DETECTED':'TRY NOW'}</span></div>`;
+        list.innerHTML = it(d.raiseBoth,'1. Raise Both Hands to Guard') + it(d.jab,'2. Throw a Left Jab') + it(d.straight,'3. Throw a Right Straight') + it(d.hook,'4. Throw a Hook');
+        nextBtn.innerHTML = '<span>VIEW SUMMARY</span><span class="btn-tag">STEP 4</span>'; nextBtn.disabled = false;
+      } else {
+        pill.textContent = 'STEP 4 OF 4 — CALIBRATION COMPLETE'; head.textContent = 'Ready to Fight';
+        desc.textContent = 'Tracking verified. You can recalibrate at any time.';
+        const s = this.vision.smoothed;
+        list.innerHTML = `<div class="check-item ${s.leftHandVisible?'done':''}"><span>Left Hand Tracking</span><span>${s.leftHandVisible?'ACTIVE':'LOW'}</span></div>
+          <div class="check-item ${s.rightHandVisible?'done':''}"><span>Right Hand Tracking</span><span>${s.rightHandVisible?'ACTIVE':'LOW'}</span></div>
+          <div class="check-item ${s.bodyVisible?'done':''}"><span>Body Pose Tracking</span><span>${s.bodyVisible?'ACTIVE':'LOW'}</span></div>
+          <div class="check-item done"><span>Camera Quality</span><span>${this.webcam.width}x${this.webcam.height}</span></div>
+          <div class="check-item done"><span>Tracking Confidence</span><span>${Math.round(s.confidence*100)}%</span></div>`;
+        nextBtn.innerHTML = '<span>ENTER THE RING</span><span class="btn-tag">FIGHT</span>'; nextBtn.disabled = !this.webcam.active;
+      }
+    }
+    _bindPunchEvents() {
+      this.punchEngine.onAction((action, meta) => {
+        if (GameState.screen === 'CALIBRATION' && this.calStep === 3) {
+          if (action === 'GUARD') this.calDrills.raiseBoth = true;
+          if (action === 'LEFT_JAB') this.calDrills.jab = true;
+          if (action === 'RIGHT_STRAIGHT') this.calDrills.straight = true;
+          if (action === 'LEFT_HOOK' || action === 'RIGHT_HOOK') this.calDrills.hook = true;
+          this._renderCalibrationUI(); return;
+        }
+        if (GameState.screen === 'PLAYING' && GameState.matchActive && !GameState.paused) this.handlePlayerAction(action, meta);
+      });
+    }
+    _bindKeyboardFallback() {
+      window.addEventListener('keydown', e => {
+        if (e.repeat) return; const k = e.key.toLowerCase();
+        if (k === 'v' && GameState.screen === 'PLAYING') { this.toggleDiagnostics(); return; }
+        if (k === 'escape' && (GameState.screen === 'PLAYING' || GameState.paused)) { this.togglePause(); return; }
+        if (GameState.screen !== 'PLAYING' || !GameState.matchActive || GameState.paused) return;
+        const map = { q:'LEFT_JAB', e:'RIGHT_STRAIGHT', a:'LEFT_HOOK', d:'RIGHT_HOOK', z:'LEFT_UPPERCUT', c:'RIGHT_UPPERCUT', arrowleft:'DODGE_LEFT', arrowright:'DODGE_RIGHT', arrowdown:'PULL_BACK' };
+        if (k === 'w') { this._kbMoveZ = 1; return; }
+        if (k === 's') { this._kbMoveZ = -1; return; }
+        if (k === ' ') { this.player.guarding = true; GameState.stats.lastPunch = 'GUARD'; return; }
+        if (map[k]) { this.audio.init(); this.handlePlayerAction(map[k], { power: 0.85 }); }
+      });
+      window.addEventListener('keyup', e => {
+        const k = e.key.toLowerCase();
+        if (k === ' ' && this.player) this.player.guarding = false;
+        if (k === 'w' || k === 's') this._kbMoveZ = 0;
+      });
+    }
+    toggleDiagnostics() { GameState.diagnosticMode = !GameState.diagnosticMode; document.getElementById('diag-panel').classList.toggle('active', GameState.diagnosticMode); }
+    togglePause() {
+      if (GameState.screen !== 'PLAYING') return; GameState.paused = !GameState.paused;
+      const modal = document.getElementById('overlay-modal');
+      if (GameState.paused) {
+        document.getElementById('res-title').textContent = 'FIGHT PAUSED';
+        document.getElementById('res-sub').textContent = `${GameState.mode.replace('_', ' ')} — Round ${GameState.round}`;
+        document.getElementById('res-stats').style.display = 'none';
+        document.getElementById('btn-res-resume').style.display = 'flex';
+        document.getElementById('btn-res-primary').innerHTML = '<span>RESTART FIGHT</span><span class="btn-tag">RESET</span>';
+        modal.classList.add('active');
+      } else modal.classList.remove('active');
+    }
+    startMatch(mode) {
+      GameState.mode = mode; GameState.paused = false; GameState.matchActive = true; GameState.resetMatchStats();
+      let idx = 0;
+      if (mode === 'TRAINING') { GameState.totalRounds = 99; GameState.roundDuration = 999; }
+      else if (mode === 'QUICK_FIGHT') { GameState.totalRounds = 3; GameState.roundDuration = 90; }
+      else if (mode === 'SURVIVAL') { GameState.totalRounds = 1; GameState.roundDuration = 120; idx = GameState.survivalStreak % OPPONENT_ROSTER.length; }
+      else if (mode === 'CHAMPIONSHIP') { GameState.totalRounds = 3; GameState.roundDuration = 90; idx = Math.min(3, GameState.championshipBout); GameState.settings.difficulty = OPPONENT_ROSTER[idx].diff; }
+      GameState.round = 1; GameState.roundTimer = GameState.roundDuration;
+      this._spawnFighters(idx); this._showScreen('PLAYING'); this._updateHUD();
+      this.audio.playBell(1);
+      this.showBanner(mode === 'TRAINING' ? 'TRAINING MODE' : 'ROUND 1', mode === 'TRAINING' ? 'THROW PUNCHES AT WILL' : 'FIGHT!', 1500);
+    }
+    handlePlayerAction(action, meta = {}) {
+      if (['KNOCKDOWN', 'KNOCKOUT', 'DEFEAT', 'VICTORY'].includes(this.player.anim.state)) return;
+      if (action === 'GUARD') { this.player.guarding = true; GameState.stats.lastPunch = 'GUARD'; return; }
+      if (action === 'RETURN_TO_GUARD') return;
+      if (['DODGE_LEFT', 'DODGE_RIGHT', 'PULL_BACK'].includes(action)) {
+        this.player.guarding = false; this.player.setAction(action, 0.34, 0.7);
+        GameState.stats.lastPunch = action.replace('_', ' '); this.audio.playFootstep(action === 'DODGE_LEFT' ? -0.4 : 0.4); return;
+      }
+      const info = PUNCH_DATA[action]; if (!info) return;
+      const stamMult = this.player.stamina < 15 ? 0.55 : 1.0;
+      this.player.guarding = false; this.player.stamina = Math.max(0, this.player.stamina - info.stamina);
+      this.player.setAction(action, info.dur, (meta.power || 0.8) * stamMult);
+      GameState.stats.thrown++; GameState.stats.lastPunch = action.replace('_', ' ');
+      this.ai.recordPlayerAction(action); this.audio.playWhoosh(info.pan, meta.power || 0.8);
+    }
+    _resolvePlayerPunchImpact() {
+      if (!GameState.matchActive || ['KNOCKDOWN', 'DEFEATED'].includes(this.ai.state)) return;
+      const action = this.player.anim.state, info = PUNCH_DATA[action]; if (!info) return;
+      if (this.player.root.position.distanceTo(this.opponent.root.position) > info.range) { GameState.stats.missed++; return; }
+      const outcome = this.ai.evaluateIncomingPunch(action);
+      if (outcome === 'DOWN') return;
+      if (outcome === 'DODGED') { GameState.stats.missed++; return; }
+      const zones = this.opponent.getWorldHitZones(), impactPos = info.zone === 'HEAD' ? zones.head : zones.torso;
+      if (outcome === 'BLOCKED') {
+        GameState.stats.blocked++; this.opponent.hp = Math.max(1, this.opponent.hp - info.baseDmg * 0.16);
+        this.opponent.stamina = Math.max(0, this.opponent.stamina - 6); this.audio.playBlock(info.pan); this.particles.spawn(impactPos, 0x38bdf8, 6); return;
+      }
+      GameState.stats.landed++;
+      const dmg = info.baseDmg * (0.75 + (this.player.anim.power || 0.85) * 0.55);
+      if (GameState.mode !== 'TRAINING') this.opponent.hp = Math.max(0, this.opponent.hp - dmg);
+      GameState.stats.scorePlayer += Math.round(dmg);
+      GameState.hitStopTimer = dmg > 14 ? 0.06 : 0.035; GameState.cameraShake = Math.min(0.24, 0.06 + dmg * 0.008);
+      this.crowdExcitement = Math.min(1, this.crowdExcitement + 0.25);
+      this.audio.playImpact(info.zone, Math.min(1, dmg / 16), info.pan);
+      this.particles.spawn(impactPos, dmg > 14 ? 0xf59e0b : 0xfef08a, dmg > 14 ? 16 : 10);
+      const push = new THREE.Vector3().subVectors(this.opponent.root.position, this.player.root.position).normalize();
+      this.opponent.root.position.addScaledVector(push, 0.14 + dmg * 0.008);
+      if (GameState.mode === 'TRAINING') { this.opponent.setAction(info.zone === 'HEAD' ? 'HEAD_HIT' : 'BODY_HIT', 0.28); return; }
+      if (this.opponent.hp <= 0) {
+        this.opponent.knockdowns++; GameState.stats.oppKnockdowns++;
+        this.opponent.setAction('KNOCKOUT', 1.2);
+        this.ai.transition('DEFEATED', 99);
+        this.audio.playKnockdown();
+        this.showBanner('KNOCKOUT!', 'FIGHT OVER!', 2200);
+        this.arena.updateLED('KNOCKOUT!', 'NEW WINNER');
+        this.onOpponentKO();
+      } else if (dmg > 14.5 && Math.random() < info.stagger) { this.opponent.setAction('STAGGER', 0.65); this.ai.transition('STAGGER', 0.72); }
+      else this.opponent.setAction(info.zone === 'HEAD' ? 'HEAD_HIT' : 'BODY_HIT', 0.28);
+    }
+    _resolveOpponentPunchImpact() {
+      const action = this.opponent.anim.state, info = PUNCH_DATA[action]; if (!info) return;
+      if (this.player.root.position.distanceTo(this.opponent.root.position) > info.range + 0.1) return;
+      if (['DODGE_LEFT', 'DODGE_RIGHT', 'PULL_BACK'].includes(this.player.anim.state)) { this.showBanner('SLIPPED!', 'COUNTER OPENING', 700); return; }
+      const zones = this.player.getWorldHitZones(), impactPos = info.zone === 'HEAD' ? zones.head : zones.torso;
+      if (this.player.guarding && action !== 'BODY_PUNCH') {
+        this.player.hp = Math.max(1, this.player.hp - info.baseDmg * 0.18); this.player.stamina = Math.max(0, this.player.stamina - 7);
+        this.player.setAction('BLOCK', 0.24); this.audio.playBlock(-info.pan); this.particles.spawn(impactPos, 0x38bdf8, 6); return;
+      }
+      const dmg = info.baseDmg * (this.opponent.anim.power || 0.85);
+      this.player.hp = Math.max(0, this.player.hp - dmg); GameState.stats.scoreOpp += Math.round(dmg);
+      GameState.cameraShake = Math.min(0.32, 0.10 + dmg * 0.01); GameState.hitStopTimer = 0.045;
+      const vig = document.getElementById('damage-vignette'); vig.style.opacity = '0.9'; setTimeout(() => vig.style.opacity = '0', 160);
+      this.audio.playImpact(info.zone, 0.9, -info.pan); this.particles.spawn(impactPos, 0xe11d48, 12);
+      this.player.setAction(info.zone === 'HEAD' ? 'HEAD_HIT' : 'BODY_HIT', 0.3);
+      if (this.player.hp <= 0) {
+        this.player.knockdowns++; GameState.stats.playerKnockdowns++; this.audio.playKnockdown();
+        if (this.player.knockdowns >= 3) { this.player.setAction('KNOCKOUT', 1.2); this._finishMatch(false, 'KNOCKED OUT'); }
+        else { this.player.hp = 38; this.player.stamina = 60; this.player.setAction('STAGGER', 0.9); this.showBanner('YOU WERE DROPPED!', `GET UP! (${this.player.knockdowns}/3)`, 1600); }
+      }
+    }
+    onOpponentKO() { this._finishMatch(true, 'KNOCKOUT VICTORY!'); }
+    _finishMatch(playerWon, headline) {
+      GameState.matchActive = false; this.audio.playBell(3); this.audio.playFanfare(playerWon);
+      if (playerWon) {
+        this.player.setAction('VICTORY', 99);
+        if (GameState.mode === 'SURVIVAL') GameState.survivalStreak++;
+        if (GameState.mode === 'CHAMPIONSHIP') GameState.championshipBout = Math.min(4, GameState.championshipBout + 1);
+      } else { this.opponent.setAction('VICTORY', 99); this.player.setAction('DEFEAT', 99); }
+      this._updateMenuStatus();
+      setTimeout(() => {
+        const modal = document.getElementById('overlay-modal');
+        document.getElementById('res-title').textContent = headline;
+        document.getElementById('res-title').style.color = playerWon ? '#22c55e' : '#e11d48';
+        let sub = playerWon ? `Defeated ${this.opponent.name} in Round ${GameState.round}` : `${this.opponent.name} won in Round ${GameState.round}`;
+        if (GameState.mode === 'SURVIVAL' && playerWon) sub = `Survival Streak: ${GameState.survivalStreak} Wins!`;
+        if (GameState.mode === 'CHAMPIONSHIP' && playerWon && GameState.championshipBout >= 4) sub = 'UNDISPUTED REAL FIGHT CHAMPION!';
+        document.getElementById('res-sub').textContent = sub;
+        document.getElementById('res-stats').style.display = 'grid';
+        document.getElementById('res-landed').textContent = GameState.stats.landed;
+        document.getElementById('res-acc').textContent = (GameState.stats.thrown > 0 ? Math.round((GameState.stats.landed / GameState.stats.thrown) * 100) : 0) + '%';
+        document.getElementById('res-kds').textContent = GameState.stats.oppKnockdowns;
+        document.getElementById('btn-res-resume').style.display = 'none';
+        const nextLabel = (playerWon && (GameState.mode === 'SURVIVAL' || (GameState.mode === 'CHAMPIONSHIP' && GameState.championshipBout < 4))) ? 'NEXT CHALLENGER' : 'REMATCH';
+        document.getElementById('btn-res-primary').innerHTML = `<span>${nextLabel}</span><span class="btn-tag">FIGHT</span>`;
+        modal.classList.add('active');
+      }, 1100);
+    }
+    _clampToRing(rig) { rig.root.position.x = Math.max(-3.05, Math.min(3.05, rig.root.position.x)); rig.root.position.z = Math.max(-3.05, Math.min(3.05, rig.root.position.z)); }
+    _updateHUD() {
+      const pPct = Math.round((this.player.hp / this.player.maxHp) * 100), oPct = Math.round((this.opponent.hp / this.opponent.maxHp) * 100);
+      document.getElementById('hud-p-hp').style.width = pPct + '%'; document.getElementById('hud-p-hp-text').textContent = pPct + '%';
+      document.getElementById('hud-p-stam').style.width = Math.round(this.player.stamina) + '%';
+      document.getElementById('hud-o-hp').style.width = oPct + '%'; document.getElementById('hud-o-hp-text').textContent = oPct + '%';
+      document.getElementById('hud-o-stam').style.width = Math.round(this.opponent.stamina) + '%';
+      document.getElementById('hud-mode').textContent = GameState.mode.replace('_', ' ');
+      document.getElementById('hud-round').textContent = GameState.mode === 'TRAINING' ? 'FREE TRAINING' : `ROUND ${GameState.round} / ${GameState.totalRounds}`;
+      const t = Math.max(0, Math.ceil(GameState.roundTimer));
+      document.getElementById('hud-timer').textContent = GameState.mode === 'TRAINING' ? '∞' : `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;
+      document.getElementById('hud-last-punch').textContent = GameState.stats.lastPunch;
+      document.getElementById('st-thrown').textContent = GameState.stats.thrown; document.getElementById('st-landed').textContent = GameState.stats.landed;
+      document.getElementById('st-blocked').textContent = GameState.stats.blocked; document.getElementById('st-missed').textContent = GameState.stats.missed;
+    }
+    _loop(nowMs) {
+      requestAnimationFrame(t => this._loop(t));
+      const rawDt = Math.min(0.05, (nowMs - this.lastFrameTime) / 1000); this.lastFrameTime = nowMs;
+      this.perf.tick(rawDt * 1000); const nowSec = nowMs / 1000;
+
+      if (this.webcam.active && nowMs - this.lastVisionRun >= 32) {
+        const vt0 = performance.now();
+        const s = this.vision.process(this.webcam.video, nowMs);
+        this.punchEngine.update(s, nowMs);
+        this.perf.visionMs = performance.now() - vt0; this.lastVisionRun = nowMs;
+
+        if (GameState.screen === 'CALIBRATION') {
+          const c = document.getElementById('cal-canvas'); this.vision.drawOverlay(c.getContext('2d'), this.webcam.video, c.width, c.height, true);
+          document.getElementById('cal-conf-pill').textContent = `CONFIDENCE: ${Math.round(s.confidence * 100)}%`;
+          const warn = document.getElementById('cal-warning'), sw = Math.abs(s.rShoulder.x - s.lShoulder.x);
+          if (!s.bodyVisible) { warn.textContent = 'Upper body not detected — step back into frame.'; warn.style.display = 'block'; }
+          else if (sw > 0.44) { warn.textContent = 'Too close to camera — step back slightly.'; warn.style.display = 'block'; }
+          else if (sw < 0.13) { warn.textContent = 'Too far from camera — step closer.'; warn.style.display = 'block'; }
+          else warn.style.display = 'none';
+          if (this.calStep === 1) {
+            const bEl = document.getElementById('chk-body'), hEl = document.getElementById('chk-hands');
+            if (bEl) { bEl.className = 'check-item ' + (s.bodyVisible ? 'done' : ''); bEl.lastElementChild.textContent = s.bodyVisible ? 'OK' : 'ADJUST'; }
+            if (hEl) { const ok = s.leftHandVisible && s.rightHandVisible; hEl.className = 'check-item ' + (ok ? 'done' : ''); hEl.lastElementChild.textContent = ok ? 'OK' : 'RAISE HANDS'; }
+            document.getElementById('btn-cal-next').disabled = !s.bodyVisible;
+          }
+        }
+        if (GameState.screen === 'PLAYING') {
+          const pip = document.getElementById('pip-canvas'); this.vision.drawOverlay(pip.getContext('2d'), this.webcam.video, pip.width, pip.height, false);
+          document.getElementById('pip-badge').textContent = `${this.vision.mode === 'MEDIAPIPE' ? 'MP' : 'CV'} ${Math.round(s.confidence * 100)}%`;
+        }
+      } else if (GameState.screen === 'PLAYING' && !this.webcam.active) document.getElementById('pip-badge').textContent = 'KEYBOARD DEBUG';
+
+      let dt = rawDt;
+      if (GameState.hitStopTimer > 0) { GameState.hitStopTimer -= rawDt; dt = rawDt * 0.12; }
+
+      if (GameState.screen === 'PLAYING' && GameState.matchActive && !GameState.paused) {
+        if (GameState.mode !== 'TRAINING') {
+          GameState.roundTimer -= rawDt;
+          if (GameState.roundTimer <= 0) {
+            if (GameState.round < GameState.totalRounds) {
+              GameState.round++; GameState.roundTimer = GameState.roundDuration;
+              this.player.hp = Math.min(this.player.maxHp, this.player.hp + 18); this.opponent.hp = Math.min(this.opponent.maxHp, this.opponent.hp + 15);
+              this.player.stamina = 100; this.opponent.stamina = 100; this.audio.playBell(1); this.showBanner(`ROUND ${GameState.round}`, 'FIGHT!', 1500);
+            } else { const win = GameState.stats.scorePlayer >= GameState.stats.scoreOpp; this._finishMatch(win, win ? 'DECISION VICTORY!' : 'DEFEAT BY DECISION'); }
+          }
+        }
+        this.player.stamina = Math.min(100, this.player.stamina + (this.player.guarding ? 8 : 16) * dt);
+        this.opponent.stamina = Math.min(100, this.opponent.stamina + (this.opponent.guarding ? 7 : 14) * dt);
+        if (this.webcam.active) {
+          this.player.guarding = this.punchEngine.inGuard;
+          this.player.livePose = {
+            ...this.vision.smoothed,
+            moveX: this.punchEngine.moveX,
+            moveZ: this.punchEngine.moveZ
+          };
+        } else {
+          this.player.livePose = null;
+        }
+
+        this.player.root.lookAt(this.opponent.root.position.x, 0, this.opponent.root.position.z);
+        const toOpp = new THREE.Vector3().subVectors(this.opponent.root.position, this.player.root.position);
+        const dist = toOpp.length();
+        const fwdDir = dist > 0.01 ? toOpp.clone().normalize() : new THREE.Vector3(0, 0, -1);
+        const rightDir = new THREE.Vector3(-fwdDir.z, 0, fwdDir.x);
+
+        // Player-controlled forward/backward & lateral footwork from webcam lean/step (or W/S)
+        const moveZ = this.webcam.active ? this.punchEngine.moveZ : (this._kbMoveZ || 0);
+        const moveX = this.webcam.active ? this.punchEngine.moveX : 0;
+        if (moveZ > 0.05 && dist > 1.18) {
+          this.player.root.position.addScaledVector(fwdDir, moveZ * dt * 2.1);
+        } else if (moveZ < -0.05 && dist < 3.4) {
+          this.player.root.position.addScaledVector(fwdDir, moveZ * dt * 2.2);
+        }
+        if (Math.abs(moveX) > 0.1) {
+          this.player.root.position.addScaledVector(rightDir, moveX * dt * 1.35);
+        }
+        // Prevent fighters from overlapping
+        if (dist < 1.12) {
+          this.player.root.position.addScaledVector(fwdDir, -dt * 1.6);
+        }
+
+        this.ai.update(dt, this.player);
+        if (PUNCH_DATA[this.player.anim.state] && !this.player.anim.impactFired && this.player.anim.timer >= this.player.anim.duration * 0.42) { this.player.anim.impactFired = true; this._resolvePlayerPunchImpact(); }
+        if (PUNCH_DATA[this.opponent.anim.state] && !this.opponent.anim.impactFired && this.opponent.anim.timer >= this.opponent.anim.duration * 0.46) { this.opponent.anim.impactFired = true; this._resolveOpponentPunchImpact(); }
+        this._clampToRing(this.player); this._clampToRing(this.opponent); this._updateHUD();
+      }
+
+      this.player.updateAnimation(dt, nowSec); this.opponent.updateAnimation(dt, nowSec);
+      this.particles.update(rawDt); this.crowdExcitement = Math.max(0.12, this.crowdExcitement - rawDt * 0.15);
+      this.arena.update(nowSec, this.crowdExcitement);
+      this._updateCamera(nowSec, rawDt);
+      this.renderer.render(this.scene, this.camera);
+
+      if (GameState.diagnosticMode) {
+        const s = this.vision.smoothed, t = this.punchEngine.telemetry;
+        document.getElementById('diag-body').innerHTML =
+          `FPS: <b>${this.perf.fps}</b> (${this.perf.frameMs.toFixed(1)}ms)<br>` +
+          `Vision: <b>${this.vision.mode}</b> (${this.perf.visionMs.toFixed(1)}ms)<br>` +
+          `Confidence: <b>${Math.round(s.confidence*100)}%</b><br>` +
+          `L-Arm Vel/Elbow: <b>${t.lSpeed.toFixed(2)}</b> / ${Math.round(t.lElbowDeg||90)}° (${this.punchEngine.armed.left?'ARMED':'WAIT'})<br>` +
+          `R-Arm Vel/Elbow: <b>${t.rSpeed.toFixed(2)}</b> / ${Math.round(t.rElbowDeg||90)}° (${this.punchEngine.armed.right?'ARMED':'WAIT'})<br>` +
+          `Head Lateral dX: <b>${t.headDx.toFixed(3)}</b><br>` +
+          `Player State: <b>${t.state}</b> (${this.player.anim.state})<br>` +
+          `Opponent AI FSM: <b>${this.ai.state}</b>`;
+      }
+    }
+    _updateCamera(nowSec, dt) {
+      const isFP = GameState.screen === 'PLAYING' && GameState.settings.camView === 'FIRST_PERSON';
+      if (this.player && this.player.head) this.player.head.visible = !isFP;
+      if (GameState.screen !== 'PLAYING') {
+        const a = nowSec * 0.22; this.camera.position.set(Math.sin(a) * 5.4, 2.55, Math.cos(a) * 5.4);
+        this.camera.lookAt(0, 1.15, 0); return;
+      }
+      const pPos = this.player.root.position, oPos = this.opponent.root.position;
+      const dir = new THREE.Vector3().subVectors(oPos, pPos).normalize(), targetPos = new THREE.Vector3();
+      if (isFP) targetPos.copy(pPos).add(new THREE.Vector3(0, 1.62, 0)).addScaledVector(dir, 0.18);
+      else {
+        const right = new THREE.Vector3(-dir.z, 0, dir.x);
+        targetPos.copy(pPos).addScaledVector(dir, -1.78).addScaledVector(right, 0.52).add(new THREE.Vector3(0, 1.88, 0));
+      }
+      if (GameState.cameraShake > 0.002) {
+        targetPos.x += (Math.random() - 0.5) * GameState.cameraShake;
+        targetPos.y += (Math.random() - 0.5) * GameState.cameraShake;
+        GameState.cameraShake *= Math.pow(0.04, dt);
+      }
+      this.camera.position.lerp(targetPos, Math.min(1, dt * 9));
+      const look = new THREE.Vector3().lerpVectors(pPos, oPos, 0.72); look.y = 1.42; this.camera.lookAt(look);
+    }
+  }
+
+  window.addEventListener('load', () => { window.REAL_FIGHT = new RealFightGame(); });
+})();
+</script>
+</body>
+</html>
